@@ -43,7 +43,7 @@ async function makeLink(payloadText, password, metaExtra = {}) {
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok }); console.log((ok ? 'OK  ' : 'FAIL') + ' ' + name + (info ? ' :: ' + info : '')); };
 
-function makePage(url, seedShares, ua, withShare) {
+function makePage(url, seedShares, ua, withShare, seedStore) {
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => console.log('JSDOM ERROR:', e.message));
   const opts = { url, runScripts: 'dangerously', virtualConsole: vc, pretendToBeVisual: true };
@@ -51,6 +51,41 @@ function makePage(url, seedShares, ua, withShare) {
   const w = dom.window;
   if (ua) Object.defineProperty(w.navigator, 'userAgent', { value: ua, configurable: true });
   const shared = [];
+  // fetch simulado de remoteStorage: descubrimiento, token y almacén
+  const llamadas = [];
+  const almacen = new Map();
+  w.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    llamadas.push({ url: u, method: (opts.method || 'GET').toUpperCase(), headers: opts.headers || {}, body: opts.body });
+    if (u.includes('/.well-known/webfinger')) {
+      return new w.Response(JSON.stringify({ subject: 'acct:adela@ejemplo.test', links: [{
+        rel: 'remotestorage', href: 'https://ejemplo.test/storage/adela/',
+        properties: { 'auth-endpoint': 'https://ejemplo.test/oauth/adela' }
+      }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u.endsWith('/oauth/token')) {
+      return new w.Response(JSON.stringify({ access_token: 'TOKEN123', token_type: 'bearer', scope: 'compartirseguro:rw' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u.includes('/compartirseguro/enlaces/')) {
+      const nombre = u.split('/compartirseguro/enlaces/')[1];
+      if ((opts.method || 'GET').toUpperCase() === 'PUT') {
+        almacen.set(nombre, JSON.parse(opts.body));
+        return new w.Response('', { status: 201 });
+      }
+      if ((opts.method || 'GET').toUpperCase() === 'DELETE') {
+        almacen.delete(nombre);
+        return new w.Response('', { status: 200 });
+      }
+      if (!nombre) {
+        return new w.Response(JSON.stringify({ '@context': 'x', items: Object.fromEntries([...almacen.keys()].map(k => [k, {}])) }),
+          { status: 200, headers: { 'Content-Type': 'application/ld+json' } });
+      }
+      const doc = almacen.get(nombre);
+      return doc ? new w.Response(JSON.stringify(doc), { status: 200 }) : new w.Response('', { status: 404 });
+    }
+    return new w.Response('{}', { status: 404 });
+  };
   if (withShare) {
     Object.defineProperty(w.navigator, 'share', {
       value: async (data) => { shared.push(data); }, configurable: true
@@ -68,9 +103,10 @@ function makePage(url, seedShares, ua, withShare) {
   w.alert = msg => console.log('ALERT:', msg);
   w.confirm = () => true;
   if (seedShares) w.localStorage.setItem('secure_share_history_v1', JSON.stringify(seedShares));
+  if (seedStore) for (const [k, v] of Object.entries(seedStore)) w.localStorage.setItem(k, v);
   w.eval(vueSrc);
   w.eval(appSrc);
-  return { w, clip, shared };
+  return { w, clip, shared, llamadas, almacen };
 }
 
 const setVal = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
@@ -589,6 +625,120 @@ async function generar(w, { texto, expValue, nombre }) {
   check('el nombre se ve antes de escribir la contraseña',
     txtZ.includes('Te han compartido') && txtZ.includes('Open Code api, rafa cacao'), txtZ.slice(0, 140));
   check('el nombre aparece aunque el secreto siga bloqueado', txtZ.includes('Introduce la contraseña'));
+
+  // ---------- R. remoteStorage: permiso con PKCE, guardar y sincronizar ----------
+  const { w: R1, llamadas: llaR, almacen: almR } = makePage('https://adelafoofur82.github.io/CompartirSeguro/');
+  await sleep(500);
+  [...R1.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
+  await sleep(200);
+  setVal(R1, R1.document.querySelector('input[placeholder="usuario@servidor"]'), 'adela@ejemplo.test');
+  await sleep(100);
+  [...R1.document.querySelectorAll('button')].find(b => b.textContent.includes('Conectar')).click();
+  await sleep(600);
+
+  const descubrimiento = llaR.find(x => x.url.includes('webfinger'));
+  check('rs: descubre por WebFinger', !!descubrimiento && /webfinger\?resource=acct:adela(@|%40)ejemplo\.test/.test(descubrimiento.url),
+    descubrimiento && descubrimiento.url);
+  const pendienteR = JSON.parse(R1.localStorage.getItem('compartir_rs_pending_v1') || '{}');
+  check('rs: guarda la URL de permiso para reintentar', !!pendienteR.authorize);
+  const destino = new URL(pendienteR.authorize || 'https://x.invalid/');
+  check('rs: manda al servidor de permisos', destino.origin + destino.pathname === 'https://ejemplo.test/oauth/adela',
+    destino.origin + destino.pathname);
+  check('rs: pide codigo con PKCE S256',
+    destino.searchParams.get('response_type') === 'code' &&
+    destino.searchParams.get('code_challenge_method') === 'S256' &&
+    (destino.searchParams.get('code_challenge') || '').length >= 40,
+    destino.searchParams.get('code_challenge_method'));
+  check('rs: pide el scope de la app', destino.searchParams.get('scope') === 'compartirseguro:rw',
+    destino.searchParams.get('scope'));
+  check('rs: redirect_uri vuelve a la app',
+    destino.searchParams.get('redirect_uri') === 'https://adelafoofur82.github.io/CompartirSeguro/',
+    destino.searchParams.get('redirect_uri'));
+  check('rs: el verificador se guarda pendiente (no viaja en la URL)',
+    !destino.searchParams.get('code_verifier') &&
+    (R1.localStorage.getItem('compartir_rs_pending_v1') || '').includes('verifier'));
+
+  // Vuelta del permiso con el código
+  const pendienteGuardado = R1.localStorage.getItem('compartir_rs_pending_v1');
+  const stateR = JSON.parse(pendienteGuardado).state;
+  const volvio = makePage('https://adelafoofur82.github.io/CompartirSeguro/?code=ABC&state=' + stateR,
+    [], null, false, { compartir_rs_pending_v1: pendienteGuardado });
+  await sleep(1500);
+  const canje = volvio.llamadas.find(x => x.url.endsWith('/oauth/token'));
+  check('rs: canjea el codigo en /oauth/token', !!canje && canje.method === 'POST', canje && canje.method);
+  check('rs: el canje lleva el verificador',
+    !!canje && String(canje.body).includes('code_verifier=') && String(canje.body).includes('grant_type=authorization_code'),
+    canje && String(canje.body).slice(0, 60));
+  const cuentasGuardadas = JSON.parse(volvio.w.localStorage.getItem('compartir_rs_cuentas_v1') || '[]');
+  const conexion = cuentasGuardadas[0] || null;
+  check('rs: guarda el token de la cuenta', !!conexion && conexion.token === 'TOKEN123' && conexion.href === 'https://ejemplo.test/storage/adela/',
+    conexion && conexion.usuario);
+  check('rs: la cuenta queda marcada como activa',
+    volvio.w.localStorage.getItem('compartir_rs_activa_v1') === 'https://ejemplo.test/storage/adela/');
+
+  // Con conexión: al generar, se sube al almacén
+  const listo = volvio.w;
+  setVal(listo, listo.document.querySelector('input[placeholder="Mínimo 4 caracteres"]'), 'clave-segura-123');
+  setVal(listo, listo.document.querySelector('input[placeholder="Ej: Clave WiFi casa"]'), 'En el almacén');
+  setVal(listo, listo.document.querySelector('textarea'), 'secreto sincronizado');
+  await sleep(700);
+  [...listo.document.querySelectorAll('button')].find(b => b.textContent.includes('Generar Enlace')).click();
+  for (let i = 0; i < 120; i++) { await sleep(100); if (volvio.almacen.size) break; }
+  const subido = [...volvio.almacen.entries()][0];
+  check('rs: el enlace nuevo se guarda en el almacén', volvio.almacen.size === 1, 'docs=' + volvio.almacen.size);
+  check('rs: el documento lleva nombre y url',
+    !!subido && subido[1].nombre === 'En el almacén' && String(subido[1].url).includes('?s='),
+    subido && subido[1].nombre);
+  check('rs: la subida va con Bearer',
+    volvio.llamadas.some(x => x.method === 'PUT' && String(x.headers.Authorization).startsWith('Bearer TOKEN123')));
+
+  // Sincronizar en otro navegador: aparece lo que hay en el almacén
+  const sincro = makePage('https://adelafoofur82.github.io/CompartirSeguro/', [], null, false, {
+    compartir_rs_cuentas_v1: JSON.stringify(cuentasGuardadas),
+    compartir_rs_activa_v1: 'https://ejemplo.test/storage/adela/'
+  });
+  await sleep(1200);
+  check('rs: al abrir pide la lista del almacén',
+    sincro.llamadas.some(x => x.url.endsWith('/compartirseguro/enlaces/')), sincro.llamadas.length + ' llamadas');
+
+  // ---------- R2. Varias cuentas de remoteStorage ----------
+  const dosCuentas = [
+    { usuario: 'adela@ejemplo.test', href: 'https://ejemplo.test/storage/adela/', auth: 'https://ejemplo.test/oauth/adela', token: 'T1' },
+    { usuario: 'grupo@otro.test', href: 'https://otro.test/storage/grupo/', auth: 'https://otro.test/oauth/grupo', token: 'T2' }
+  ];
+  const R3 = makePage('https://adelafoofur82.github.io/CompartirSeguro/', [], null, false, {
+    compartir_rs_cuentas_v1: JSON.stringify(dosCuentas),
+    compartir_rs_activa_v1: dosCuentas[1].href
+  });
+  await sleep(1200);
+  [...R3.w.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
+  await sleep(300);
+  const txtR3 = R3.w.document.body.textContent.replace(/\s+/g, ' ');
+  check('rs: lista las dos cuentas', txtR3.includes('adela@ejemplo.test') && txtR3.includes('grupo@otro.test'),
+    txtR3.slice(0, 120));
+  check('rs: usa la cuenta activa guardada', R3.llamadas.some(x => x.url.startsWith('https://otro.test/storage/grupo/compartirseguro/enlaces/')),
+    R3.llamadas.map(x => x.url).slice(0, 3).join(' | '));
+
+  // cambiar de cuenta con el selector
+  const selector = [...R3.w.document.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === dosCuentas[0].href));
+  check('rs: hay selector de cuenta', !!selector);
+  selector.value = dosCuentas[0].href;
+  selector.dispatchEvent(new R3.w.Event('change', { bubbles: true }));
+  await sleep(1200);
+  check('rs: al cambiar de cuenta sincroniza la nueva',
+    R3.llamadas.some(x => x.url.startsWith('https://ejemplo.test/storage/adela/compartirseguro/enlaces/')),
+    R3.llamadas.slice(-3).map(x => x.url).join(' | '));
+  check('rs: la cuenta elegida se recuerda',
+    R3.w.localStorage.getItem('compartir_rs_activa_v1') === dosCuentas[0].href,
+    R3.w.localStorage.getItem('compartir_rs_activa_v1'));
+
+  // quitar la cuenta activa deja la otra
+  [...R3.w.document.querySelectorAll('button')].find(b => b.textContent.includes('Quitar cuenta')).click();
+  await sleep(300);
+  const quedan = JSON.parse(R3.w.localStorage.getItem('compartir_rs_cuentas_v1') || '[]');
+  check('rs: quitar la cuenta activa la elimina y activa la otra',
+    quedan.length === 1 && quedan[0].href === dosCuentas[1].href,
+    JSON.stringify(quedan.map(c => c.usuario)));
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');

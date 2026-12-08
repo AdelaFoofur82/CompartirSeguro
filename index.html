@@ -183,6 +183,36 @@
                         <button class="boton-suave px-3 py-1 text-xs" @click="loadShares">Refrescar</button>
                     </div>
                     <div class="p-5">
+                        <div class="rounded-lg border border-borde bg-superficie-2 px-4 py-3 mb-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <div class="font-semibold text-sm">Guardar en remoteStorage</div>
+                                    <div v-if="rs" class="text-xs text-tenue">
+                                        Guardando en {{ rs.usuario }}<span v-if="rsMsg"> · {{ rsMsg }}</span>
+                                    </div>
+                                    <div v-else class="text-xs text-tenue">
+                                        Ahora mismo los enlaces solo viven en este navegador.
+                                    </div>
+                                </div>
+                                <div class="flex flex-wrap gap-1">
+                                    <button v-if="rs" class="boton-suave px-3 py-1 text-xs" :disabled="rsBusy" @click="rsSincronizar">Sincronizar</button>
+                                    <button v-if="rs" class="boton-suave px-3 py-1 text-xs" @click="disconnectRS">Quitar cuenta</button>
+                                </div>
+                            </div>
+
+                            <div v-if="cuentas.length" class="flex flex-wrap items-center gap-2 mt-2">
+                                <select class="campo px-2 py-1 text-xs" :value="rsActiva" @change="activarCuenta($event.target.value)" style="max-width: 70%">
+                                    <option v-for="c in cuentas" :key="c.href" :value="c.href">{{ c.usuario }}</option>
+                                </select>
+                                <button class="boton-suave px-3 py-1 text-xs" @click="rsAnadiendo = !rsAnadiendo">➕ Otra cuenta</button>
+                            </div>
+
+                            <div v-if="!cuentas.length || rsAnadiendo" class="flex flex-wrap gap-2 mt-2">
+                                <input v-model="rsDir" class="campo px-2 py-1 text-xs" placeholder="usuario@servidor" style="max-width: 62%">
+                                <button class="boton-principal px-3 py-1 text-xs" :disabled="rsBusy || !rsDir" @click="connectRS">Conectar</button>
+                            </div>
+                            <div v-if="rsError" class="text-xs text-peligro mt-1">{{ rsError }}</div>
+                        </div>
                         <div v-if="shares.length === 0" class="text-center text-tenue py-4">
                             Aún no has creado ningún enlace.
                         </div>
@@ -446,6 +476,78 @@
             return fields;
         }
 
+        // --- remoteStorage ---
+        // Guardar los enlaces en el almacén propio (RemoteMongo y cualquier servidor
+        // compatible). OAuth con PKCE: código + verificador, nunca el flujo implícito.
+        const RS_CUENTAS_KEY = 'compartir_rs_cuentas_v1';
+        const RS_ACTIVA_KEY = 'compartir_rs_activa_v1';
+        const RS_PENDING_KEY = 'compartir_rs_pending_v1';
+        const RS_SCOPE = 'compartirseguro:rw';
+        const RS_FOLDER = 'compartirseguro/enlaces/';
+
+        const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)))
+            .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+        async function pkcePair() {
+            const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+            const digest = await crypto.subtle.digest('SHA-256', enc.encode(verifier));
+            return { verifier, challenge: b64url(digest) };
+        }
+
+        // Descubrimiento por WebFinger, sin direcciones de almacén a mano
+        async function rsDiscover(direccion) {
+            const trozos = String(direccion || '').trim().split('@');
+            if (trozos.length !== 2 || !trozos[0] || !trozos[1]) throw new Error('Escribe usuario@servidor');
+            const [usuario, host] = trozos;
+            const res = await fetch(`https://${host}/.well-known/webfinger?resource=acct:${encodeURIComponent(usuario)}@${host}`);
+            if (!res.ok) throw new Error('Esa cuenta no existe en el servidor');
+            const datos = await res.json();
+            const enlace = (datos.links || []).find((l) => String(l.rel).toLowerCase() === 'remotestorage');
+            if (!enlace) throw new Error('Ese servidor no ofrece remoteStorage');
+            const props = enlace.properties || {};
+            const auth = props['auth-endpoint'] || props['http://tools.ietf.org/html/rfc6749#section-4.2'];
+            if (!auth) throw new Error('El servidor no anuncia dónde pedir permiso');
+            return { dir: `${usuario}@${host}`, href: String(enlace.href).replace(/\/+$/, '') + '/', auth };
+        }
+
+        const rsTokenURL = (auth) => auth.replace(/\/oauth\/[^/]+$/, '/oauth/token');
+
+        async function rsPut(conexion, nombre, objeto) {
+            const res = await fetch(conexion.href + RS_FOLDER + nombre, {
+                method: 'PUT',
+                headers: { Authorization: `Bearer ${conexion.token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(objeto)
+            });
+            if (!res.ok) throw new Error('El almacén rechazó el guardado (' + res.status + ')');
+        }
+
+        async function rsDelete(conexion, nombre) {
+            const res = await fetch(conexion.href + RS_FOLDER + nombre, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${conexion.token}` }
+            });
+            if (!res.ok && res.status !== 404) throw new Error('El almacén rechazó el borrado (' + res.status + ')');
+        }
+
+        async function rsList(conexion) {
+            const res = await fetch(conexion.href + RS_FOLDER, {
+                headers: { Authorization: `Bearer ${conexion.token}`, Accept: 'application/ld+json' }
+            });
+            if (res.status === 404) return [];
+            if (!res.ok) throw new Error('El almacén respondió ' + res.status);
+            const datos = await res.json();
+            const items = datos.items || datos;   // getListing devuelve el mapa, no {items}
+            return Object.keys(items).filter((n) => n.endsWith('.json'));
+        }
+
+        async function rsGet(conexion, nombre) {
+            const res = await fetch(conexion.href + RS_FOLDER + nombre, {
+                headers: { Authorization: `Bearer ${conexion.token}` }
+            });
+            if (!res.ok) return null;
+            return await res.json();
+        }
+
         // --- PAYLOAD EN LA URL ---
         // El secreto cifrado viaja en la query: ?s=<base64url>
         const PARAM = 's';
@@ -523,6 +625,182 @@
                         setTimeout(() => { if (copiedField.value === idx) copiedField.value = -1; copiedText.value = false; }, 2000);
                     } catch {
                         alert("No se pudo copiar. Selecciona y copia manualmente.");
+                    }
+                };
+
+                // --- remoteStorage ---
+                const rs = ref(null);              // cuenta activa (objeto)
+                const cuentas = ref([]);           // todas las cuentas conectadas
+                const rsActiva = ref('');          // href de la activa
+                const rsDir = ref('');
+                const rsError = ref('');
+                const rsMsg = ref('');
+                const rsBusy = ref(false);
+                const rsAnadiendo = ref(false);
+
+                const leerCuentas = () => {
+                    try { return JSON.parse(localStorage.getItem(RS_CUENTAS_KEY) || '[]'); }
+                    catch { return []; }
+                };
+                const guardarCuentas = (lista) => localStorage.setItem(RS_CUENTAS_KEY, JSON.stringify(lista));
+                const redirigirA = (url) => { window.location.href = url; };
+
+                // Cambiar de cuenta: la activa es la que guarda y sincroniza
+                const activarCuenta = (href) => {
+                    rsActiva.value = href;
+                    localStorage.setItem(RS_ACTIVA_KEY, href || '');
+                    rs.value = cuentas.value.find((c) => c.href === href) || null;
+                    rsMsg.value = '';
+                    rsError.value = '';
+                    if (rs.value) rsSincronizar();
+                };
+
+                // Guarda una cuenta: la misma dirección actualiza su token, no se duplica
+                const guardarCuenta = (conexion) => {
+                    const lista = leerCuentas().filter((c) => c.href !== conexion.href);
+                    lista.push(conexion);
+                    guardarCuentas(lista);
+                    cuentas.value = lista;
+                    activarCuenta(conexion.href);
+                    return lista;
+                };
+
+                const quitarCuenta = () => {
+                    if (!rs.value) return;
+                    const href = rs.value.href;
+                    const lista = leerCuentas().filter((c) => c.href !== href);
+                    guardarCuentas(lista);
+                    cuentas.value = lista;
+                    const siguiente = lista[0] ? lista[0].href : '';
+                    activarCuenta(siguiente);
+                };
+
+                const connectRS = async () => {
+                    rsError.value = '';
+                    rsBusy.value = true;
+                    try {
+                        const destino = await rsDiscover(rsDir.value);
+                        const { verifier, challenge } = await pkcePair();
+                        const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+                        // se guarda también la URL de permiso: sirve para reintentar sin repetir el descubrimiento
+                        const previo = { ...destino, verifier, state };
+                        const base = window.location.origin + window.location.pathname;
+                        const url = new URL(destino.auth);
+                        url.searchParams.set('client_id', base);
+                        url.searchParams.set('redirect_uri', base);
+                        url.searchParams.set('scope', RS_SCOPE);
+                        url.searchParams.set('response_type', 'code');
+                        url.searchParams.set('state', state);
+                        url.searchParams.set('code_challenge', challenge);
+                        url.searchParams.set('code_challenge_method', 'S256');
+                        previo.authorize = url.toString();
+                        localStorage.setItem(RS_PENDING_KEY, JSON.stringify(previo));
+                        redirigirA(url.toString());
+                        rsMsg.value = 'Pidiendo permiso al almacén…';
+                    } catch (e) {
+                        rsError.value = e.message;
+                    } finally {
+                        rsBusy.value = false;
+                    }
+                };
+
+                // Vuelta del permiso: canjear el código por el token
+                const rsCallback = async () => {
+                    const params = new URLSearchParams(window.location.search);
+                    const code = params.get('code');
+                    if (!code) return false;
+                    let pendiente = null;
+                    try { pendiente = JSON.parse(localStorage.getItem(RS_PENDING_KEY) || 'null'); }
+                    catch { pendiente = null; }
+                    if (!pendiente || params.get('state') !== pendiente.state) {
+                        rsError.value = 'La vuelta del permiso no cuadra; vuelve a conectar.';
+                        return false;
+                    }
+                    const base = window.location.origin + window.location.pathname;
+                    const cuerpo = new URLSearchParams({
+                        grant_type: 'authorization_code',
+                        code,
+                        client_id: base,
+                        redirect_uri: base,
+                        code_verifier: pendiente.verifier
+                    });
+                    try {
+                        const res = await fetch(rsTokenURL(pendiente.auth), {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                            body: cuerpo
+                        });
+                        const datos = await res.json();
+                        if (!res.ok || !datos.access_token) throw new Error(datos.error_description || datos.error || 'El almacén no dio token');
+                        const conexion = {
+                            usuario: pendiente.dir, href: pendiente.href, auth: pendiente.auth,
+                            token: datos.access_token, scope: datos.scope || RS_SCOPE
+                        };
+                        guardarCuenta(conexion);
+                        rsDir.value = conexion.usuario;
+                        rsAnadiendo.value = false;
+                        rsMsg.value = 'Conectado';
+                        localStorage.removeItem(RS_PENDING_KEY);
+                        window.history.replaceState({}, '', window.location.pathname);
+                        return true;
+                    } catch (e) {
+                        rsError.value = e.message;
+                        return false;
+                    }
+                };
+
+                const disconnectRS = () => quitarCuenta();
+
+                // Sube un enlace al almacén (si hay conexión)
+                const rsEnviar = async (entrada) => {
+                    if (!rs.value) return;
+                    try {
+                        await rsPut(rs.value, entrada.id + '.json', {
+                            id: entrada.id, nombre: entrada.name || '', tipo: entrada.type,
+                            campos: entrada.fieldCount || 0, bytes: entrada.size,
+                            urlLength: entrada.urlLength, url: entrada.url,
+                            creado: new Date(entrada.date).toISOString()
+                        });
+                        rsMsg.value = 'Guardado en el almacén';
+                    } catch (e) {
+                        rsError.value = e.message;
+                    }
+                };
+
+                // Trae lo que haya en el almacén y lo mezcla con el historial local
+                const rsSincronizar = async () => {
+                    if (!rs.value) return;
+                    rsBusy.value = true;
+                    rsError.value = '';
+                    try {
+                        const nombres = await rsList(rs.value);
+                        const locales = readShares();
+                        const porId = new Map(locales.map((x) => [x.id, x]));
+                        for (const nombre of nombres) {
+                            const doc = await rsGet(rs.value, nombre);
+                            if (!doc || !doc.id || !doc.url) continue;
+                            const previo = porId.get(doc.id);
+                            porId.set(doc.id, {
+                                id: doc.id,
+                                name: doc.nombre || (previo && previo.name) || '',
+                                type: doc.tipo || 'text',
+                                fieldCount: doc.campos || 0,
+                                size: doc.bytes || 0,
+                                urlLength: doc.urlLength || 0,
+                                hash: String(doc.url).split('s=')[1] || '',
+                                url: doc.url,
+                                date: Date.parse(doc.creado) || Date.now(),
+                                openCount: previo ? previo.openCount : 0,
+                                openedAt: previo ? previo.openedAt : null
+                            });
+                        }
+                        writeShares([...porId.values()]);
+                        loadShares();
+                        rsMsg.value = nombres.length + ' en el almacén';
+                    } catch (e) {
+                        rsError.value = e.message;
+                    } finally {
+                        rsBusy.value = false;
                     }
                 };
 
@@ -641,6 +919,11 @@
                         canInstall.value = false;
                     });
 
+                    cuentas.value = leerCuentas();
+                    const guardada = localStorage.getItem(RS_ACTIVA_KEY) || (cuentas.value[0] && cuentas.value[0].href) || '';
+                    if (cuentas.value.length) activarCuenta(guardada);
+                    rsCallback().then((canjeado) => { if (canjeado || rs.value) rsSincronizar(); });
+
                     if ('serviceWorker' in navigator) {
                         navigator.serviceWorker.register('sw.js');
                     }
@@ -739,6 +1022,7 @@
                         list.push(entry);
                         writeShares(list);
                         loadShares();
+                        rsEnviar(entry);
                         shareName.value = '';
                         fields.value = [newField(), newField()];
                     } catch (err) {
@@ -861,6 +1145,7 @@
                     const list = readShares().filter(x => x.id !== id);
                     writeShares(list);
                     loadShares();
+                    if (rs.value) rsDelete(rs.value, id + '.json').catch((e) => { rsError.value = e.message; });
                 };
 
                 return {
@@ -868,6 +1153,8 @@
                     generatedUrl, shareName, sharedName, loading, decrypted, error, openedHere, shares,
                     showCreatePwd, showViewPwd, copiedText, REPO_URL, canCompress,
                     canInstall, installApp, homeUrl, MAX_FIELDS, addField, removeField, detectUrl, isLinkField,
+                    rs, cuentas, rsActiva, rsDir, rsError, rsMsg, rsBusy, rsAnadiendo,
+                    connectRS, disconnectRS, activarCuenta, quitarCuenta, rsSincronizar,
                     copiedField, copyField, copyAllFields, copyState,
                     estimatedBytes, estimatedPayload, rawBytes, MAX_BYTES, MAX_CHARS,
                     isAndroid, fileAccept, fileInputKey, pickFile,

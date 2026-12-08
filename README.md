@@ -170,6 +170,25 @@ python3 tools/make-icons.py
 Si cambias el monito, cambia el SVG y el generador a la vez, o el icono instalado y el favicon no
 coincidirán.
 
+### Guardar en remoteStorage
+
+El historial vive por defecto en el `localStorage` del navegador. Si conectas una cuenta
+remoteStorage (`usuario@servidor`), los enlaces se guardan además en tu propio almacén y se pueden
+recuperar desde otro dispositivo.
+
+- **Descubrimiento por WebFinger** (`/.well-known/webfinger`), sin direcciones de almacén a mano.
+- **Permiso con código + PKCE (S256)**. Nunca el flujo implícito: el token no viaja en el fragmento,
+  que se pierde en PWAs instaladas.
+- **Varias cuentas**: se pueden conectar varias, elegir cuál está activa (la que guarda y sincroniza)
+  y quitar las que sobren. Los tokens se quedan en el `localStorage` de este navegador.
+- **Un documento por enlace** en `compartirseguro/enlaces/<id>.json`, no un JSON gigante con todo.
+- El scope que se pide es `compartirseguro:rw`; el servidor debe permitir el origen de esta página
+  en CORS (`Access-Control-Allow-Origin`) y aceptar `Authorization` en el preflight.
+
+El servidor de referencia es RemoteMongo, que ya implementa WebFinger, la pantalla de permiso y el
+canje del código con PKCE. Si tu almacén está en una red privada (Tailscale), el móvil necesita estar
+en esa red para sincronizar.
+
 ### Estilos
 
 La interfaz usa Tailwind con una paleta propia (claro y oscuro según el sistema). `estilos.css` es la
