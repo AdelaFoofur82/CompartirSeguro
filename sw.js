@@ -1,4 +1,4 @@
-const CACHE_NAME = 'share-secure-v29';
+const CACHE_NAME = 'share-secure-v30';
 const ASSETS = [
     './',
     './index.html',

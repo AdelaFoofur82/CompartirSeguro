@@ -244,9 +244,16 @@
                         <div v-if="shares.length === 0" class="text-center text-tenue py-4">
                             Aún no has creado ningún enlace.
                         </div>
-                        <p v-else class="text-sm text-tenue">
-                            El registro de aperturas solo ve las que ocurren en este mismo navegador.
-                            Para saber si otra persona lo abrió haría falta un servidor.
+                                                <p v-else class="text-sm text-tenue">
+                            <template v-if="rs">
+                                Las aperturas solo se marcan cuando el enlace se abre en este navegador:
+                                el almacén guarda los enlaces, no quién los abre.
+                            </template>
+                            <template v-else>
+                                Las aperturas solo se marcan en este navegador. Conecta un remoteStorage
+                                para tener los enlaces en tu almacén; para saber quién los abre haría falta
+                                un servidor que lo registre.
+                            </template>
                         </p>
                         <div v-for="s in shares" :key="s.id" class="border border-borde rounded-lg p-3 mb-2">
                             <div v-if="s.editing">

@@ -180,7 +180,8 @@ async function generar(w, { texto, expValue, nombre }) {
   await sleep(100);
   const histTxt = C.document.body.textContent.replace(/\s+/g, ' ');
   check('badge "Abierto 1 vez" en historial', /Abierto 1 vez/.test(histTxt));
-  check('aviso de que solo ve este navegador', histTxt.includes('solo ve las que ocurren en este mismo navegador'));
+  check('aviso de que solo ve este navegador',
+    histTxt.includes('Las aperturas solo se marcan en este navegador'), histTxt.slice(0, 120));
 
   // ---------- D. Un enlace antiguo con fecha de caducidad se abre igual ----------
   const viejoConExp = await makeLink(JSON.stringify([{ label: 'Email', value: 'viejo@ejemplo.com' }]),
@@ -854,6 +855,33 @@ async function generar(w, { texto, expValue, nombre }) {
   await sleep(500);
   check('acortador: enseña el error de ruta ocupada',
     A3.document.body.textContent.includes('ja està en ús'), A3.document.body.textContent.slice(-160));
+
+  // ---------- W3. El texto del historial depende de si hay almacén ----------
+  const ejemploEntrada = {
+    id: 'x1', name: 'Ejemplo', type: 'text', fieldCount: 0, size: 10, packedSize: 10,
+    compressed: false, urlLength: 40, hash: 'h', url: 'https://adelafoofur82.github.io/CompartirSeguro/?s=h',
+    openCount: 0, openedAt: null, date: Date.now()
+  };
+  const { w: B1 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', [ejemploEntrada]);
+  await sleep(400);
+  [...B1.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
+  await sleep(150);
+  const txtB1 = B1.document.body.textContent.replace(/\s+/g, ' ');
+  check('sin almacén: invita a conectar remoteStorage', txtB1.includes('Conecta un remoteStorage'),
+    txtB1.slice(0, 100));
+
+  const { w: B2 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', [ejemploEntrada], null, false, {
+    compartir_rs_cuentas_v1: JSON.stringify([{ usuario: 'adela@ejemplo.test', href: 'https://ejemplo.test/storage/adela/', auth: 'https://ejemplo.test/oauth/adela', token: 'T1' }]),
+    compartir_rs_activa_v1: 'https://ejemplo.test/storage/adela/'
+  });
+  await sleep(900);
+  [...B2.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
+  await sleep(200);
+  const txtB2 = B2.document.body.textContent.replace(/\s+/g, ' ');
+  check('con almacén: ya no dice que haga falta un servidor', !txtB2.includes('haría falta un servidor'),
+    txtB2.slice(0, 140));
+  check('con almacén: explica que guarda enlaces, no aperturas',
+    txtB2.includes('el almacén guarda los enlaces, no quién los abre'));
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');
