@@ -177,7 +177,10 @@ Tras generar un enlace, la app ofrece acortarlo con el servicio propio de `l.ein
 - pide **opcionalmente una ruta personalizada** (`path`); si se deja vacía, el servidor genera una
   aleatoria y devuelve `https://l.eines.net/<ruta>`;
 - el enlace corto se puede copiar o compartir como el largo;
-- si la ruta está ocupada, se muestra el mensaje que devuelve el servidor.
+- si la ruta está ocupada, se muestra el mensaje que devuelve el servidor;
+- el **`creatorId` que devuelve el acortador se guarda con el enlace** en el historial, y al borrar el
+  secreto se borra también el enlace corto (`DELETE https://l.eines.net/<ruta>` con `{ creatorId, domain }`).
+  Sin ese identificador el acortador responde 403, así que no se pierde.
 
 El servicio vive en `POST https://l.eines.net/shorten` con `{ url, path?, creatorId? }` y responde
 `{ url, shortUrl, originalUrl, creatorId, domain, creationDate }`. La página se sirve desde

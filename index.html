@@ -269,6 +269,7 @@
                                     <span class="pastilla bg-acento text-texto">{{ s.type }}</span>
                                     <span v-if="s.fieldCount > 1" class="pastilla">{{ s.fieldCount }} campos</span>
                                     <span class="pastilla" :class="s.openedAt ? 'pastilla-bien' : ''">{{ openedLabel(s) }}</span>
+                                    <span v-if="s.short" class="pastilla">🔗 {{ s.short.shortUrl }}</span>
                                 </div>
                                 <div class="font-mono text-xs text-tenue mt-1 break-words">
                                     {{ new Date(s.date).toLocaleString() }} · {{ formatBytes(s.size) }} ·
@@ -652,7 +653,7 @@
                     acortando.value = true;
                     errorCorto.value = '';
                     try {
-                        const cuerpo = { url: generatedUrl.value, creatorId: 'compartirseguro' };
+                        const cuerpo = { url: generatedUrl.value };
                         const ruta = (rutaCorta.value || '').trim();
                         if (ruta) cuerpo.path = ruta;
                         const res = await fetch(SHORTENER, {
@@ -664,6 +665,17 @@
                         if (!res.ok || !datos.url) throw new Error(datos.error || 'No se pudo acortar el enlace');
                         urlCorta.value = datos.url;
                         pidePath.value = false;
+                        // el creatorId lo devuelve el acortador: hace falta para poder borrarlo
+                        const lista = readShares();
+                        const entrada = lista.find((x) => x.url === generatedUrl.value);
+                        if (entrada) {
+                            entrada.short = {
+                                url: datos.url, shortUrl: datos.shortUrl,
+                                creatorId: datos.creatorId, domain: datos.domain || 'l.eines.net'
+                            };
+                            writeShares(lista);
+                            loadShares();
+                        }
                     } catch (e) {
                         errorCorto.value = e.message;
                     } finally {
@@ -1231,8 +1243,28 @@
                     loadShares();
                 };
 
+                // Borra el enlace corto asociado (el acortador exige el creatorId)
+                const borrarCorto = async (corto) => {
+                    const res = await fetch(`https://l.eines.net/${encodeURIComponent(corto.shortUrl)}`, {
+                        method: 'DELETE',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ creatorId: corto.creatorId, domain: corto.domain || 'l.eines.net' })
+                    });
+                    if (!res.ok) {
+                        const datos = await res.json().catch(() => ({}));
+                        throw new Error(datos.error || 'No se pudo borrar el enlace corto');
+                    }
+                };
+
                 const deleteShare = (id) => {
-                    if (!confirm("¿Eliminar este enlace del historial?")) return;
+                    const entrada = readShares().find((x) => x.id === id);
+                    const texto = entrada && entrada.short && entrada.short.shortUrl
+                        ? `¿Eliminar este enlace del historial y su enlace corto (${entrada.short.shortUrl})?`
+                        : "¿Eliminar este enlace del historial?";
+                    if (!confirm(texto)) return;
+                    if (entrada && entrada.short && entrada.short.creatorId) {
+                        borrarCorto(entrada.short).catch((e) => alert("El enlace corto no se pudo borrar: " + e.message));
+                    }
                     const list = readShares().filter(x => x.id !== id);
                     writeShares(list);
                     loadShares();

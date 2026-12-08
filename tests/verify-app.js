@@ -57,13 +57,20 @@ function makePage(url, seedShares, ua, withShare, seedStore) {
   w.fetch = async (url, opts = {}) => {
     const u = String(url);
     llamadas.push({ url: u, method: (opts.method || 'GET').toUpperCase(), headers: opts.headers || {}, body: opts.body });
+    if (u.startsWith('https://l.eines.net/') && !u.includes('/shorten') && (opts.method || 'GET').toUpperCase() === 'DELETE') {
+      const corto = decodeURIComponent(u.split('l.eines.net/')[1]);
+      const cuerpo = JSON.parse(opts.body || '{}');
+      if (!cuerpo.creatorId) return new w.Response(JSON.stringify({ error: 'No tens permisos' }), { status: 403 });
+      return new w.Response(JSON.stringify({ message: 'URL eliminada amb èxit.', numLeft: 0, numRemoved: 1 }), { status: 200 });
+    }
     if (u.includes('l.eines.net/shorten')) {
       const cuerpo = JSON.parse(opts.body || '{}');
       if (cuerpo.path === 'ocupada') {
         return new w.Response(JSON.stringify({ error: 'La ruta personalitzada ja està en ús.' }), { status: 400 });
       }
       const ruta = cuerpo.path || 'kd62c0';
-      return new w.Response(JSON.stringify({ url: `https://l.eines.net/${ruta}`, shortUrl: ruta, originalUrl: cuerpo.url }),
+      return new w.Response(JSON.stringify({ url: `https://l.eines.net/${ruta}`, shortUrl: ruta,
+        originalUrl: cuerpo.url, creatorId: 'CREATOR123', domain: 'l.eines.net' }),
         { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (u.includes('/.well-known/webfinger')) {
@@ -882,6 +889,48 @@ async function generar(w, { texto, expValue, nombre }) {
     txtB2.slice(0, 140));
   check('con almacén: explica que guarda enlaces, no aperturas',
     txtB2.includes('el almacén guarda los enlaces, no quién los abre'));
+
+  // ---------- W4. Borrar el corto junto con el secreto ----------
+  const { w: C1, llamadas: llaC } = makePage('https://adelafoofur82.github.io/CompartirSeguro/');
+  await sleep(500);
+  setVal(C1, C1.document.querySelector('input[placeholder="Mínimo 4 caracteres"]'), 'clave-segura-123');
+  setVal(C1, C1.document.querySelector('input[placeholder="Ej: Clave WiFi casa"]'), 'Con corto');
+  setVal(C1, C1.document.querySelector('textarea'), 'secreto con enlace corto');
+  await sleep(600);
+  [...C1.document.querySelectorAll('button')].find(b => b.textContent.includes('Generar Enlace')).click();
+  for (let i = 0; i < 120; i++) {
+    await sleep(100);
+    if ([...C1.document.querySelectorAll('input[readonly]')].some(x => x.value.startsWith('http'))) break;
+  }
+  [...C1.document.querySelectorAll('button')].find(b => b.textContent.includes('Acortar')).click();
+  await sleep(150);
+  setVal(C1, C1.document.querySelector('input[placeholder^="ruta personalizada"]'), 'mi-corto');
+  [...C1.document.querySelectorAll('button')].find(b => b.textContent.includes('Crear enlace corto')).click();
+  await sleep(500);
+
+  const guardada = (JSON.parse(C1.localStorage.getItem('secure_share_history_v1')) || [])[0] || {};
+  check('corto: guarda shortUrl y creatorId en el historial',
+    !!guardada.short && guardada.short.shortUrl === 'mi-corto' && guardada.short.creatorId === 'CREATOR123',
+    JSON.stringify(guardada.short));
+
+  // abrir el historial y borrar: debe borrar también el corto
+  [...C1.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
+  await sleep(200);
+  const txtC1 = C1.document.body.textContent.replace(/\s+/g, ' ');
+  check('corto: el historial marca el enlace corto', txtC1.includes('🔗 mi-corto'), txtC1.slice(0, 120));
+
+  let preguntado = '';
+  C1.confirm = (m) => { preguntado = m; return true; };
+  [...C1.document.querySelectorAll('button')].find(b => b.getAttribute('title') === 'Eliminar').click();
+  await sleep(600);
+  const borrado = llaC.filter(x => x.method === 'DELETE').pop();
+  check('corto: pide confirmación mencionando el corto', preguntado.includes('mi-corto'), preguntado);
+  check('corto: borra el enlace corto al borrar el secreto',
+    !!borrado && borrado.url === 'https://l.eines.net/mi-corto', borrado && borrado.url);
+  check('corto: el borrado lleva el creatorId',
+    !!borrado && JSON.parse(borrado.body).creatorId === 'CREATOR123', borrado && borrado.body);
+  check('corto: el secreto desaparece del historial',
+    (JSON.parse(C1.localStorage.getItem('secure_share_history_v1')) || []).length === 0);
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');
