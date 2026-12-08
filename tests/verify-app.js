@@ -57,6 +57,15 @@ function makePage(url, seedShares, ua, withShare, seedStore) {
   w.fetch = async (url, opts = {}) => {
     const u = String(url);
     llamadas.push({ url: u, method: (opts.method || 'GET').toUpperCase(), headers: opts.headers || {}, body: opts.body });
+    if (u.includes('l.eines.net/shorten')) {
+      const cuerpo = JSON.parse(opts.body || '{}');
+      if (cuerpo.path === 'ocupada') {
+        return new w.Response(JSON.stringify({ error: 'La ruta personalitzada ja està en ús.' }), { status: 400 });
+      }
+      const ruta = cuerpo.path || 'kd62c0';
+      return new w.Response(JSON.stringify({ url: `https://l.eines.net/${ruta}`, shortUrl: ruta, originalUrl: cuerpo.url }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
     if (u.includes('/.well-known/webfinger')) {
       return new w.Response(JSON.stringify({ subject: 'acct:adela@ejemplo.test', links: [{
         rel: 'remotestorage', href: 'https://ejemplo.test/storage/adela/',
@@ -772,6 +781,79 @@ async function generar(w, { texto, expValue, nombre }) {
   check('texto libre: el valor se ve', txtT2.includes('coco'));
   check('texto libre: sigue habiendo boton copiar',
     [...T2.document.querySelectorAll('button')].filter(b => b.textContent.includes('Copiar')).length === 1);
+
+  // ---------- W2. Acortador propio (l.eines.net) ----------
+  const { w: A1, llamadas: llaA } = makePage('https://adelafoofur82.github.io/CompartirSeguro/');
+  await sleep(500);
+  setVal(A1, A1.document.querySelector('input[placeholder="Mínimo 4 caracteres"]'), 'clave-segura-123');
+  setVal(A1, A1.document.querySelector('textarea'), 'secreto para acortar');
+  await sleep(600);
+  [...A1.document.querySelectorAll('button')].find(b => b.textContent.includes('Generar Enlace')).click();
+  let urlA1 = '';
+  for (let i = 0; i < 120; i++) {
+    await sleep(100);
+    const inp = [...A1.document.querySelectorAll('input[readonly]')].find(x => x.value.startsWith('http'));
+    if (inp) { urlA1 = inp.value; break; }
+  }
+  const btnAcortar = [...A1.document.querySelectorAll('button')].find(b => b.textContent.includes('Acortar'));
+  check('acortador: se ofrece tras generar', !!btnAcortar);
+  btnAcortar.click();
+  await sleep(150);
+  const campoRuta = A1.document.querySelector('input[placeholder^="ruta personalizada"]');
+  check('acortador: pide la ruta (opcional)', !!campoRuta);
+
+  // sin ruta: se manda solo la url
+  const btnCrear = () => [...A1.document.querySelectorAll('button')].find(b => b.textContent.includes('Crear enlace corto'));
+  btnCrear().click();
+  await sleep(500);
+  const peticion = llaA.filter(x => x.url.includes('l.eines.net/shorten')).pop();
+  check('acortador: manda la url generada',
+    !!peticion && JSON.parse(peticion.body).url === urlA1, peticion && peticion.body.slice(0, 60));
+  check('acortador: sin ruta no manda path', !!peticion && !('path' in JSON.parse(peticion.body)));
+  const cortoA1 = [...A1.document.querySelectorAll('input[readonly]')].map(i => i.value).find(v => v.startsWith('https://l.eines.net/'));
+  check('acortador: muestra el enlace corto', cortoA1 === 'https://l.eines.net/kd62c0', cortoA1);
+
+  // con ruta personalizada y error de ruta ocupada
+  const { w: A2, llamadas: llaA2 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/');
+  await sleep(400);
+  setVal(A2, A2.document.querySelector('input[placeholder="Mínimo 4 caracteres"]'), 'clave-segura-123');
+  setVal(A2, A2.document.querySelector('textarea'), 'otro secreto');
+  await sleep(600);
+  [...A2.document.querySelectorAll('button')].find(b => b.textContent.includes('Generar Enlace')).click();
+  for (let i = 0; i < 120; i++) {
+    await sleep(100);
+    if ([...A2.document.querySelectorAll('input[readonly]')].some(x => x.value.startsWith('http'))) break;
+  }
+  [...A2.document.querySelectorAll('button')].find(b => b.textContent.includes('Acortar')).click();
+  await sleep(150);
+  setVal(A2, A2.document.querySelector('input[placeholder^="ruta personalizada"]'), 'mi-clave-wifi');
+  [...A2.document.querySelectorAll('button')].find(b => b.textContent.includes('Crear enlace corto')).click();
+  await sleep(500);
+  const conRuta = llaA2.filter(x => x.url.includes('l.eines.net/shorten')).pop();
+  check('acortador: manda la ruta personalizada',
+    !!conRuta && JSON.parse(conRuta.body).path === 'mi-clave-wifi', conRuta && conRuta.body.slice(0, 80));
+  const cortoA2 = [...A2.document.querySelectorAll('input[readonly]')].map(i => i.value).find(v => v.startsWith('https://l.eines.net/'));
+  check('acortador: muestra la ruta elegida', cortoA2 === 'https://l.eines.net/mi-clave-wifi', cortoA2);
+
+  // ruta ocupada -> mensaje del servidor
+  [...A2.document.querySelectorAll('button')].find(b => b.textContent.includes('Acortar') || b.textContent.includes('Crear enlace corto'));
+  const { w: A3 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/');
+  await sleep(400);
+  setVal(A3, A3.document.querySelector('input[placeholder="Mínimo 4 caracteres"]'), 'clave-segura-123');
+  setVal(A3, A3.document.querySelector('textarea'), 'tercero');
+  await sleep(600);
+  [...A3.document.querySelectorAll('button')].find(b => b.textContent.includes('Generar Enlace')).click();
+  for (let i = 0; i < 120; i++) {
+    await sleep(100);
+    if ([...A3.document.querySelectorAll('input[readonly]')].some(x => x.value.startsWith('http'))) break;
+  }
+  [...A3.document.querySelectorAll('button')].find(b => b.textContent.includes('Acortar')).click();
+  await sleep(150);
+  setVal(A3, A3.document.querySelector('input[placeholder^="ruta personalizada"]'), 'ocupada');
+  [...A3.document.querySelectorAll('button')].find(b => b.textContent.includes('Crear enlace corto')).click();
+  await sleep(500);
+  check('acortador: enseña el error de ruta ocupada',
+    A3.document.body.textContent.includes('ja està en ús'), A3.document.body.textContent.slice(-160));
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');

@@ -170,6 +170,19 @@ python3 tools/make-icons.py
 Si cambias el monito, cambia el SVG y el generador a la vez, o el icono instalado y el favicon no
 coincidirán.
 
+### Acortar el enlace
+
+Tras generar un enlace, la app ofrece acortarlo con el servicio propio de `l.eines.net`:
+
+- pide **opcionalmente una ruta personalizada** (`path`); si se deja vacía, el servidor genera una
+  aleatoria y devuelve `https://l.eines.net/<ruta>`;
+- el enlace corto se puede copiar o compartir como el largo;
+- si la ruta está ocupada, se muestra el mensaje que devuelve el servidor.
+
+El servicio vive en `POST https://l.eines.net/shorten` con `{ url, path?, creatorId? }` y responde
+`{ url, shortUrl, originalUrl, creatorId, domain, creationDate }`. La página se sirve desde
+`adelafoofur82.github.io`, así que ese endpoint tiene que permitir ese origen en CORS.
+
 ### Guardar en remoteStorage
 
 El historial vive por defecto en el `localStorage` del navegador. Si conectas una cuenta

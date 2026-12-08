@@ -167,6 +167,34 @@
                                         title="Compartir con otra app">📤 Compartir</button>
                             </div>
                             <small class="text-tenue block">Guardado en tus compartidos.</small>
+
+                            <!-- Acortador propio (l.eines.net) -->
+                            <div class="mt-3 rounded-lg border border-borde bg-superficie-2 px-3 py-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="text-xs text-tenue">
+                                        ¿Mensaje más corto? Acórtalo en l.eines.net.
+                                    </div>
+                                    <button class="boton-suave px-3 py-1 text-xs" @click="acortar" v-if="!urlCorta">
+                                        🔗 Acortar
+                                    </button>
+                                </div>
+                                <div v-if="pidePath && !urlCorta" class="flex flex-wrap gap-2 mt-2">
+                                    <input v-model="rutaCorta" class="campo px-2 py-1 text-xs flex-grow-1"
+                                           placeholder="ruta personalizada (opcional)">
+                                    <button class="boton-principal px-3 py-1 text-xs" :disabled="acortando" @click="crearCorto">
+                                        {{ acortando ? 'Acortando…' : 'Crear enlace corto' }}
+                                    </button>
+                                </div>
+                                <div v-if="urlCorta" class="mt-2">
+                                    <div class="flex flex-wrap gap-2">
+                                        <input type="text" :value="urlCorta" class="campo font-mono text-xs flex-grow-1" readonly>
+                                        <button class="boton-suave px-3 py-1 text-xs" @click="copyUrl(urlCorta)">Copiar</button>
+                                        <button v-if="canShare" class="boton-principal px-3 py-1 text-xs"
+                                                @click="shareUrl(urlCorta, shareName)">📤 Compartir</button>
+                                    </div>
+                                </div>
+                                <div v-if="errorCorto" class="text-xs text-peligro mt-1">{{ errorCorto }}</div>
+                            </div>
                         </div>
                     </div>
                     <div class="border-t border-borde bg-superficie-2 px-5 py-3 text-center text-sm">
@@ -600,6 +628,41 @@
                 const selectedFile = ref(null);
                 const generatedUrl = ref('');
                 const sharedName = ref('');
+                const pidePath = ref(false);
+                const rutaCorta = ref('');
+                const urlCorta = ref('');
+                const errorCorto = ref('');
+                const acortando = ref(false);
+                const SHORTENER = 'https://l.eines.net/shorten';
+
+                const acortar = () => {
+                    pidePath.value = true;
+                    errorCorto.value = '';
+                    urlCorta.value = '';
+                };
+
+                const crearCorto = async () => {
+                    acortando.value = true;
+                    errorCorto.value = '';
+                    try {
+                        const cuerpo = { url: generatedUrl.value, creatorId: 'compartirseguro' };
+                        const ruta = (rutaCorta.value || '').trim();
+                        if (ruta) cuerpo.path = ruta;
+                        const res = await fetch(SHORTENER, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(cuerpo)
+                        });
+                        const datos = await res.json().catch(() => ({}));
+                        if (!res.ok || !datos.url) throw new Error(datos.error || 'No se pudo acortar el enlace');
+                        urlCorta.value = datos.url;
+                        pidePath.value = false;
+                    } catch (e) {
+                        errorCorto.value = e.message;
+                    } finally {
+                        acortando.value = false;
+                    }
+                };
                 const shareName = ref('');
                 const loading = ref(false);
                 const decrypted = ref(null);
@@ -1015,6 +1078,10 @@
 
                         const baseUrl = window.location.origin + window.location.pathname;
                         const nombre = (shareName.value || '').trim();
+                        rutaCorta.value = '';
+                        urlCorta.value = '';
+                        errorCorto.value = '';
+                        pidePath.value = false;
                         generatedUrl.value = `${baseUrl}?${PARAM}=${b64}` +
                             (nombre ? `&${PARAM_NAME}=${encodeURIComponent(nombre)}` : '');
 
@@ -1168,6 +1235,7 @@
                 return {
                     mode, tab, password, contentType, fields, plainText, selectedFile,
                     generatedUrl, shareName, sharedName, loading, decrypted, error, openedHere, shares,
+                    pidePath, rutaCorta, urlCorta, errorCorto, acortando, acortar, crearCorto,
                     showCreatePwd, showViewPwd, copiedText, REPO_URL, canCompress,
                     canInstall, installApp, homeUrl, MAX_FIELDS, addField, removeField, detectUrl, isLinkField,
                     rs, cuentas, rsActiva, rsDir, rsError, rsMsg, rsBusy, rsAnadiendo,
