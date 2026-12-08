@@ -296,13 +296,28 @@
                         </div>
                         <div v-if="decrypted">
                             <div v-if="decrypted.type === 'text'">
-                                <div v-if="decrypted.fields.length > 1" class="flex justify-between items-center mb-2">
+                                <!-- Texto libre: se muestra tal cual, sin caja ni etiqueta de campo -->
+                                <div v-if="decrypted.simple">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <label class="etiqueta font-semibold mb-0">Mensaje:</label>
+                                        <button class="inline-flex items-center justify-center gap-2 font-medium px-3 py-1 text-xs"
+                                                :class="copyState(decrypted.fields[0]) ? 'border-exito/40 bg-exito/10 text-exito' : 'border border-borde'"
+                                                @click="copyField(decrypted.fields[0])">
+                                            {{ copyState(decrypted.fields[0]) ? '✅ ¡Copiado!' : '📋 Copiar' }}
+                                        </button>
+                                    </div>
+                                    <a v-if="isLinkField(decrypted.fields[0])" :href="decrypted.fields[0].value" target="_blank" rel="noopener noreferrer"
+                                       class="block text-sm break-words">{{ decrypted.fields[0].value }}</a>
+                                    <pre v-else class="mb-0 text-sm" style="white-space: pre-wrap; word-break: break-word;">{{ decrypted.fields[0].value }}</pre>
+                                </div>
+                                <div v-else-if="decrypted.fields.length > 1" class="flex justify-between items-center mb-2">
                                     <label class="etiqueta font-semibold mb-0">Mensaje:</label>
                                     <button class="inline-flex items-center justify-center gap-2 font-medium px-3 py-1 text-xs" :class="copiedText ? 'border-exito/40 bg-exito/10 text-exito' : 'border border-borde'"
                                             @click="copyAllFields">
                                         {{ copiedText ? '✅ ¡Copiado!' : '📋 Copiar todo' }}
                                     </button>
                                 </div>
+                                <template v-if="!decrypted.simple">
                                 <div v-for="(f, i) in decrypted.fields" :key="i" class="campo-fila border border-borde rounded-lg p-2 mb-2 bg-superficie">
                                     <div class="flex justify-between items-center mb-1">
                                         <span class="font-semibold text-sm campo-label" :data-campo="i">{{ f.label || 'Campo ' + (i + 1) }}</span>
@@ -319,6 +334,7 @@
                                        class="block text-sm break-words mb-0">{{ f.value }}</a>
                                     <pre v-else class="mb-0 text-sm" style="white-space: pre-wrap; word-break: break-word;">{{ f.value }}</pre>
                                 </div>
+                                </template>
                             </div>
                             <div v-if="decrypted.type === 'file'">
                                 <label class="etiqueta font-semibold">Archivo listo:</label>
@@ -1072,6 +1088,7 @@
                                 : [{ label: '', value: plain }];
                             decrypted.value = {
                                 type: 'text',
+                                simple: meta.type === 'text',
                                 fields: list,
                                 fullText: list.map(f => f.label ? f.label + ': ' + f.value : f.value).join('\n')
                             };

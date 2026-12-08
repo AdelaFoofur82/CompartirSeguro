@@ -152,9 +152,8 @@ async function generar(w, { texto, expValue, nombre }) {
   setVal(B, B.document.querySelector('input[type="password"]'), 'clave-segura-123');
   [...B.document.querySelectorAll('button')].find(b => b.textContent.includes('Desbloquear')).click();
   let pre = null;
-  for (let i = 0; i < 120; i++) { await sleep(100); const bl = B.document.querySelector('.campo-fila'); pre = bl ? (bl.querySelector('pre') || bl.querySelector('input')) : null; if (pre) break; }
-  const bloqueA = B.document.querySelector('.campo-fila');
-  const valorA = bloqueA ? (bloqueA.querySelector('pre') || bloqueA.querySelector('input')) : null;
+  for (let i = 0; i < 120; i++) { await sleep(100); pre = B.document.querySelector('pre'); if (pre) break; }
+  const valorA = B.document.querySelector('pre') || B.document.querySelector('input[readonly]');
   const textoA = valorA ? (valorA.value !== undefined ? valorA.value : valorA.textContent) : '';
   check('texto descomprimido identico', textoA.trim() === texto.trim(), textoA.length + ' chars');
 
@@ -748,6 +747,31 @@ async function generar(w, { texto, expValue, nombre }) {
     (htmlFuente.match(/class="flex gap-2">/g) || []).length + ' filas con gap');
   check('los botones de copiar/compartir llevan gap',
     !/class="flex gap-1"/.test(htmlFuente));
+
+  // ---------- V2. Texto libre sin etiqueta de campo ----------
+  const { w: T1 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/');
+  await sleep(500);
+  setVal(T1, T1.document.querySelector('input[placeholder="Mínimo 4 caracteres"]'), 'clave-segura-123');
+  setVal(T1, T1.document.querySelector('textarea'), 'coco');
+  await sleep(600);
+  [...T1.document.querySelectorAll('button')].find(b => b.textContent.includes('Generar Enlace')).click();
+  let urlT1 = '';
+  for (let i = 0; i < 120; i++) {
+    await sleep(100);
+    const inp = [...T1.document.querySelectorAll('input[readonly]')].find(x => x.value.startsWith('http'));
+    if (inp) { urlT1 = inp.value; break; }
+  }
+  const { w: T2 } = makePage(urlT1, []);
+  await sleep(500);
+  setVal(T2, T2.document.querySelector('input[type="password"]'), 'clave-segura-123');
+  [...T2.document.querySelectorAll('button')].find(b => b.textContent.includes('Desbloquear')).click();
+  for (let i = 0; i < 120; i++) { await sleep(100); if (T2.document.body.textContent.includes('coco')) break; }
+  const txtT2 = T2.document.body.textContent.replace(/\s+/g, ' ');
+  check('texto libre: no aparece etiqueta de campo', !/Campo \d/.test(txtT2), txtT2.slice(0, 120));
+  check('texto libre: no hay caja de campo', !T2.document.querySelector('.campo-fila'));
+  check('texto libre: el valor se ve', txtT2.includes('coco'));
+  check('texto libre: sigue habiendo boton copiar',
+    [...T2.document.querySelectorAll('button')].filter(b => b.textContent.includes('Copiar')).length === 1);
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');
