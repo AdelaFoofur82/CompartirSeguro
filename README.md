@@ -210,6 +210,12 @@ El servidor de referencia es RemoteMongo, que ya implementa WebFinger, la pantal
 canje del código con PKCE. Si tu almacén está en una red privada (Tailscale), el móvil necesita estar
 en esa red para sincronizar.
 
+### Modo oscuro
+
+Claro y oscuro con la paleta del tema: por defecto sigue al sistema, y el botón 🌙/☀️ de la cabecera
+lo cambia y lo recuerda en `localStorage`. Un script mínimo en el `<head>` aplica `data-theme` antes de
+pintar, así que no hay fogonazo blanco al abrir.
+
 ### Estilos
 
 La interfaz usa Tailwind con una paleta propia (claro y oscuro según el sistema). `estilos.css` es la

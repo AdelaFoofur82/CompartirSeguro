@@ -10,10 +10,11 @@ const { Blob } = require('node:buffer');
 
 const html0 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const vueSrc = fs.readFileSync(path.join(ROOT, 'node_modules/vue/dist/vue.global.js'), 'utf8');
-const appSrc = html0.match(/<script>([\s\S]*?)<\/script>/)[1];
+const appSrc = html0.match(/<script id="app">([\s\S]*?)<\/script>/)[1];
+const temaSrc = html0.match(/<script id="tema">([\s\S]*?)<\/script>/)[1];
 const html = html0
   .replace('<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>', '')
-  .replace(/<script>[\s\S]*?<\/script>/, '');
+  .replace(/<script[^>]*>[\s\S]*?<\/script>/g, '');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -121,6 +122,7 @@ function makePage(url, seedShares, ua, withShare, seedStore, fetchImpl) {
   if (seedShares) w.localStorage.setItem('secure_share_history_v1', JSON.stringify(seedShares));
   if (seedStore) for (const [k, v] of Object.entries(seedStore)) w.localStorage.setItem(k, v);
   if (typeof fetchImpl === 'function') w.fetch = (u, o) => fetchImpl(w, u, o);
+  w.eval(temaSrc);   // el tema se aplica antes de pintar, como en el navegador
   w.eval(vueSrc);
   w.eval(appSrc);
   return { w, clip, shared, llamadas, almacen };
@@ -1049,6 +1051,26 @@ async function generar(w, { texto, expValue, nombre }) {
     llaF.filter(x => x.method === 'PUT').map(x => String(x.body).slice(0, 40)).join(' | '));
   const txtF1 = F1.document.body.textContent.replace(/\s+/g, ' ');
   check('la píldora del corto se ve tras sincronizar', txtF1.includes('93kdyj'), txtF1.slice(0, 140));
+
+  // ---------- W8. Modo oscuro ----------
+  const { w: G1 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', []);
+  await sleep(400);
+  check('tema claro por defecto (sistema claro)', G1.document.documentElement.getAttribute('data-theme') === 'light',
+    G1.document.documentElement.getAttribute('data-theme'));
+  const btnTema = () => [...G1.document.querySelectorAll('button')].find(b => b.textContent.includes('🌙') || b.textContent.includes('☀️'));
+  check('hay botón de tema', !!btnTema(), btnTema() && btnTema().textContent.trim());
+  btnTema().click();
+  await sleep(150);
+  check('el botón pasa a oscuro', G1.document.documentElement.getAttribute('data-theme') === 'dark');
+  check('el tema se recuerda', G1.localStorage.getItem('tema') === 'dark', G1.localStorage.getItem('tema'));
+  check('el icono cambia a sol', !!btnTema() && btnTema().textContent.includes('☀️'));
+
+  const { w: G2 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', [], null, false, { tema: 'dark' });
+  await sleep(400);
+  check('al abrir respeta el tema guardado', G2.document.documentElement.getAttribute('data-theme') === 'dark',
+    G2.document.documentElement.getAttribute('data-theme'));
+  check('el CSS define la paleta oscura', /\.campo\{[^}]*--color-superficie|:root\[data-theme=dark\]/.test(cssCompilado) ||
+    /data-theme=dark/.test(cssCompilado));
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');

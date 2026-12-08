@@ -12,6 +12,20 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta name="referrer" content="no-referrer">
     <meta name="theme-color" content="#007aff">
+    <script id="tema">
+        // Tema claro/oscuro: se aplica antes de pintar para que no parpadee.
+        // Manda lo que haya elegido la persona; si no ha elegido, el sistema.
+        (function () {
+            try {
+                var guardado = localStorage.getItem('tema');
+                var oscuro = guardado ? guardado === 'dark'
+                    : window.matchMedia('(prefers-color-scheme: dark)').matches;
+                document.documentElement.setAttribute('data-theme', oscuro ? 'dark' : 'light');
+            } catch (e) {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        })();
+    </script>
 </head>
 <body class="bg-fondo">
     <div id="app" class="mx-auto w-full max-w-2xl px-4 py-4">
@@ -24,6 +38,10 @@
                         <img src="icon.svg" alt="Mono con los ojos cerrados, logo de Compartir Seguro" width="40" height="40">
                         <span class="font-titulo text-lg font-semibold">Compartir Seguro</span>
                     </div>
+                    <button class="inline-flex items-center justify-center gap-2 font-medium boton-suave px-3 py-1 text-xs"
+                            @click="alternarTema" :title="esOscuro ? 'Pasar a claro' : 'Pasar a oscuro'">
+                        {{ esOscuro ? '☀️' : '🌙' }}
+                    </button>
                     <button v-if="canInstall" class="inline-flex items-center justify-center gap-2 font-medium boton-suave px-3 py-1 text-xs" @click="installApp"
                             title="Instalar la app en este dispositivo">
                         📲 Instálame
@@ -385,7 +403,7 @@
         </div>
     </div>
 
-    <script>
+    <script id="app">
         const { createApp, ref, watch, nextTick, onMounted } = Vue;
 
         const REPO_URL = 'https://github.com/AdelaFoofur82/CompartirSeguro';
@@ -628,6 +646,13 @@
                 const selectedFile = ref(null);
                 const generatedUrl = ref('');
                 const sharedName = ref('');
+                const esOscuro = ref(document.documentElement.getAttribute('data-theme') === 'dark');
+                const alternarTema = () => {
+                    esOscuro.value = !esOscuro.value;
+                    const tema = esOscuro.value ? 'dark' : 'light';
+                    document.documentElement.setAttribute('data-theme', tema);
+                    try { localStorage.setItem('tema', tema); } catch (e) { /* sin almacenamiento */ }
+                };
                 const copiedShort = ref('');
                 const copyShort = async (entrada) => {
                     try {
@@ -1294,6 +1319,7 @@
                     mode, tab, password, contentType, fields, plainText, selectedFile,
                     generatedUrl, shareName, sharedName, loading, decrypted, error, openedHere, shares,
                     pidePath, rutaCorta, urlCorta, errorCorto, acortando, acortar, crearCorto, copiedShort, copyShort,
+                    esOscuro, alternarTema,
                     showCreatePwd, showViewPwd, copiedText, REPO_URL, canCompress,
                     canInstall, installApp, homeUrl, MAX_FIELDS, addField, removeField, detectUrl, isLinkField,
                     rs, cuentas, rsActiva, rsDir, rsError, rsMsg, rsBusy, rsAnadiendo,
