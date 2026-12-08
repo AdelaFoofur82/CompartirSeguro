@@ -91,8 +91,37 @@ function makePage(url, seedShares, ua, withShare, seedStore) {
       value: async (data) => { shared.push(data); }, configurable: true
     });
   }
-  Object.defineProperty(w, 'crypto', { value: webcrypto, configurable: true });
+  // jsdom evalúa en otro realm: sus TypedArray no pasan el brand check del webcrypto de Node.
+  // Se copian al realm de Node antes de llamar (y se rellenan in situ en getRandomValues).
+  const isAB = v => Object.prototype.toString.call(v) === '[object ArrayBuffer]';
+  const toNodeBuf = v => ArrayBuffer.isView(v)
+    ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice()
+    : new Uint8Array(v).slice();
+  const norm = v => {
+    if (ArrayBuffer.isView(v) || isAB(v)) return toNodeBuf(v);
+    if (Array.isArray(v)) return v.map(norm);
+    if (v && Object.prototype.toString.call(v) === '[object Object]') {
+      const o = {};
+      for (const k of Object.keys(v)) o[k] = norm(v[k]);
+      return o;
+    }
+    return v;
+  };
+  const sub = webcrypto.subtle;
+  const subtle = {};
+  for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(sub))) {
+    if (typeof sub[k] !== 'function') continue;
+    subtle[k] = (...args) => sub[k].apply(sub, args.map(norm));
+  }
+  const cryptoShim = {
+    subtle,
+    getRandomValues: arr => { const tmp = toNodeBuf(arr); webcrypto.getRandomValues(tmp); arr.set(tmp); return arr; },
+    randomUUID: () => webcrypto.randomUUID()
+  };
+  Object.defineProperty(w, 'crypto', { value: cryptoShim, configurable: true });
   w.Blob = Blob;
+  w.TextEncoder = TextEncoder;
+  w.TextDecoder = TextDecoder;
   w.Response = globalThis.Response;
   w.CompressionStream = globalThis.CompressionStream;
   w.DecompressionStream = globalThis.DecompressionStream;
@@ -405,6 +434,7 @@ async function generar(w, { texto, expValue, nombre }) {
     (preN && preN.textContent.slice(0, 40)) + ' | ' + campoN.slice(0, 40));
   check('texto unico ofrece copiar', [...N.document.querySelectorAll('button')].some(b => b.textContent.includes('Copiar')));
   check('texto unico no dice "Copiar todo"', !txtN.includes('Copiar todo'));
+  check('texto unico sin etiqueta \"Campo 1\"', !txtN.includes('Campo 1'));
 
   // ---------- P. Selector de archivo (escritorio y Android) ----------
   const UA_ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
@@ -455,6 +485,8 @@ async function generar(w, { texto, expValue, nombre }) {
 
   // Elegir fichero de verdad: adjuntar uno al input y comprobar que la app lo recoge
   const file = new Q.File(['hola'], 'nota.txt', { type: 'text/plain' });
+  // jsdom no implementa Blob.arrayBuffer(): se lo damos al File falso
+  if (!file.arrayBuffer) file.arrayBuffer = async () => new Uint8Array([104, 111, 108, 97]).buffer;
   Object.defineProperty(inputQ(), 'files', { value: [file], configurable: true });
   inputQ().dispatchEvent(new Q.Event('change', { bubbles: true }));
   await sleep(200);

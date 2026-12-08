@@ -117,6 +117,10 @@
            outline-none transition focus:border-acento focus:ring-2 focus:ring-acento/30;
   }
   .campo::placeholder { @apply text-tenue; }
+  /* Campo con botón al lado (ojo de la contraseña, copiar…): separación constante */
+  .campo-con-accion { @apply flex items-center gap-2; }
+  .campo-con-accion > * { @apply shrink-0; }
+  .campo-con-accion > .campo { @apply min-w-0 shrink; }
   .ayuda { @apply mt-1 text-xs text-tenue; }
   .boton {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
