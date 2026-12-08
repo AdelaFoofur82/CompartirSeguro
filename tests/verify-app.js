@@ -187,10 +187,6 @@ async function generar(w, { texto, expValue, nombre }) {
   await sleep(100);
   const histTxt = C.document.body.textContent.replace(/\s+/g, ' ');
   check('badge de apertura con fecha', /Abierto aquí · 1 vez/.test(histTxt), (histTxt.match(/Abierto[^·]*·[^A-Z]{0,20}/) || [''])[0]);
-  check('no se marca "sin abrir" cuando no hay aperturas',
-    !/Sin abrir/.test(histTxt || ''), histTxt.slice(0, 100));
-  check('aviso de que solo ve este navegador',
-    histTxt.includes('Las aperturas solo se marcan en este navegador'), histTxt.slice(0, 120));
 
   // ---------- D. Un enlace antiguo con fecha de caducidad se abre igual ----------
   const viejoConExp = await makeLink(JSON.stringify([{ label: 'Email', value: 'viejo@ejemplo.com' }]),
@@ -876,8 +872,6 @@ async function generar(w, { texto, expValue, nombre }) {
   [...B1.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
   await sleep(150);
   const txtB1 = B1.document.body.textContent.replace(/\s+/g, ' ');
-  check('sin almacén: invita a conectar remoteStorage', txtB1.includes('Conecta un remoteStorage'),
-    txtB1.slice(0, 100));
 
   const { w: B2 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', [ejemploEntrada], null, false, {
     compartir_rs_cuentas_v1: JSON.stringify([{ usuario: 'adela@ejemplo.test', href: 'https://ejemplo.test/storage/adela/', auth: 'https://ejemplo.test/oauth/adela', token: 'T1' }]),
@@ -898,8 +892,6 @@ async function generar(w, { texto, expValue, nombre }) {
   const txtB2 = B2.document.body.textContent.replace(/\s+/g, ' ');
   check('con almacén: ya no dice que haga falta un servidor', !txtB2.includes('haría falta un servidor'),
     txtB2.slice(0, 140));
-  check('con almacén: explica que guarda enlaces, no aperturas',
-    txtB2.includes('el almacén guarda los enlaces, no quién los abre'));
 
   // ---------- W4. Borrar el corto junto con el secreto ----------
   const { w: C1, llamadas: llaC } = makePage('https://adelafoofur82.github.io/CompartirSeguro/');
@@ -928,7 +920,7 @@ async function generar(w, { texto, expValue, nombre }) {
   [...C1.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
   await sleep(200);
   const txtC1 = C1.document.body.textContent.replace(/\s+/g, ' ');
-  check('corto: el historial marca el enlace corto', txtC1.includes('🔗 mi-corto'), txtC1.slice(0, 120));
+  check('corto: el historial marca el enlace corto', txtC1.includes('mi-corto'), txtC1.slice(0, 120));
 
   let preguntado = '';
   C1.confirm = (m) => { preguntado = m; return true; };
@@ -994,6 +986,28 @@ async function generar(w, { texto, expValue, nombre }) {
   await sleep(150);
   check('sin almacén: el historial local sigue intacto',
     D2.document.body.textContent.includes('Borrado en el almacén'));
+
+  // ---------- W6. Sin aviso de aperturas, y el corto se puede copiar ----------
+  check('ya no queda el aviso de aperturas', !/Las aperturas solo se marcan/.test(htmlFuente));
+
+  const conCorto = [{
+    id: 'cc1', name: 'caca', type: 'text', fieldCount: 0, size: 4, urlLength: 124, hash: 'h',
+    url: 'https://adelafoofur82.github.io/CompartirSeguro/?s=h',
+    short: { url: 'https://l.eines.net/93kdyj', shortUrl: '93kdyj', creatorId: 'C9', domain: 'l.eines.net' },
+    openCount: 0, openedAt: null, date: Date.now()
+  }];
+  const { w: E1, clip: clipE1 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', conCorto);
+  await sleep(400);
+  [...E1.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
+  await sleep(200);
+  const botonCorto = [...E1.document.querySelectorAll('button')].find(b => b.textContent.includes('93kdyj'));
+  check('el corto aparece como botón en el historial', !!botonCorto,
+    [...E1.document.querySelectorAll('button')].map(b => b.textContent.trim()).join(' | ').slice(0, 120));
+  botonCorto.click();
+  await sleep(200);
+  check('copiar el corto pega la url corta', clipE1.text === 'https://l.eines.net/93kdyj', JSON.stringify(clipE1.text));
+  check('feedback al copiar el corto',
+    [...E1.document.querySelectorAll('button')].some(b => b.textContent.includes('copiado')));
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');

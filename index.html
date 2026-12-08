@@ -244,17 +244,6 @@
                         <div v-if="shares.length === 0" class="text-center text-tenue py-4">
                             Aún no has creado ningún enlace.
                         </div>
-                                                <p v-else class="text-sm text-tenue">
-                            <template v-if="rs">
-                                Las aperturas solo se marcan cuando el enlace se abre en este navegador:
-                                el almacén guarda los enlaces, no quién los abre.
-                            </template>
-                            <template v-else>
-                                Las aperturas solo se marcan en este navegador. Conecta un remoteStorage
-                                para tener los enlaces en tu almacén; para saber quién los abre haría falta
-                                un servidor que lo registre.
-                            </template>
-                        </p>
                         <div v-for="s in shares" :key="s.id" class="border border-borde rounded-lg p-3 mb-2">
                             <div v-if="s.editing">
                                 <input type="text" v-model="s.editName" class="campo px-2 py-1 text-xs mb-1">
@@ -269,7 +258,10 @@
                                     <span class="pastilla bg-acento text-texto">{{ s.type }}</span>
                                     <span v-if="s.fieldCount > 1" class="pastilla">{{ s.fieldCount }} campos</span>
                                     <span v-if="s.openedAt" class="pastilla pastilla-bien">{{ openedLabel(s) }}</span>
-                                    <span v-if="s.short" class="pastilla">🔗 {{ s.short.shortUrl }}</span>
+                                    <button v-if="s.short" class="pastilla" :class="copiedShort === s.id ? 'pastilla-bien' : ''"
+                                            @click="copyShort(s)" :title="'Copiar ' + s.short.url">
+                                        🖇️ {{ copiedShort === s.id ? 'copiado' : s.short.shortUrl }}
+                                    </button>
                                 </div>
                                 <div class="font-mono text-xs text-tenue mt-1 break-words">
                                     {{ new Date(s.date).toLocaleString() }} · {{ formatBytes(s.size) }} ·
@@ -636,6 +628,16 @@
                 const selectedFile = ref(null);
                 const generatedUrl = ref('');
                 const sharedName = ref('');
+                const copiedShort = ref('');
+                const copyShort = async (entrada) => {
+                    try {
+                        await navigator.clipboard.writeText(entrada.short.url);
+                        copiedShort.value = entrada.id;
+                        setTimeout(() => { if (copiedShort.value === entrada.id) copiedShort.value = ''; }, 2000);
+                    } catch {
+                        alert("No se pudo copiar. Selecciona y copia manualmente.");
+                    }
+                };
                 const pidePath = ref(false);
                 const rutaCorta = ref('');
                 const urlCorta = ref('');
@@ -1281,7 +1283,7 @@
                 return {
                     mode, tab, password, contentType, fields, plainText, selectedFile,
                     generatedUrl, shareName, sharedName, loading, decrypted, error, openedHere, shares,
-                    pidePath, rutaCorta, urlCorta, errorCorto, acortando, acortar, crearCorto,
+                    pidePath, rutaCorta, urlCorta, errorCorto, acortando, acortar, crearCorto, copiedShort, copyShort,
                     showCreatePwd, showViewPwd, copiedText, REPO_URL, canCompress,
                     canInstall, installApp, homeUrl, MAX_FIELDS, addField, removeField, detectUrl, isLinkField,
                     rs, cuentas, rsActiva, rsDir, rsError, rsMsg, rsBusy, rsAnadiendo,

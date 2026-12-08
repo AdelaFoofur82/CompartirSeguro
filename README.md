@@ -202,6 +202,7 @@ recuperar desde otro dispositivo.
   hay allí y desaparece lo que se haya borrado desde otro sitio. El `localStorage` solo se usa como
   historial propio cuando **no** hay ninguna cuenta conectada (o si la petición falla, para no dejarte
   sin nada a la vista). Las aperturas («abierto aquí») son siempre locales.
+- En el historial, la ruta corta es una píldora que **copia el enlace corto** al pulsarla.
 - El scope que se pide es `compartirseguro:rw`; el servidor debe permitir el origen de esta página
   en CORS (`Access-Control-Allow-Origin`) y aceptar `Authorization` en el preflight.
 
