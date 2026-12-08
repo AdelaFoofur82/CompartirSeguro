@@ -268,7 +268,7 @@
                                 <div class="flex flex-wrap items-center gap-1 mt-1">
                                     <span class="pastilla bg-acento text-texto">{{ s.type }}</span>
                                     <span v-if="s.fieldCount > 1" class="pastilla">{{ s.fieldCount }} campos</span>
-                                    <span class="pastilla" :class="s.openedAt ? 'pastilla-bien' : ''">{{ openedLabel(s) }}</span>
+                                    <span v-if="s.openedAt" class="pastilla pastilla-bien">{{ openedLabel(s) }}</span>
                                     <span v-if="s.short" class="pastilla">🔗 {{ s.short.shortUrl }}</span>
                                 </div>
                                 <div class="font-mono text-xs text-tenue mt-1 break-words">
@@ -966,9 +966,10 @@
                 const loadShares = () => { shares.value = readShares().sort((a,b) => b.date - a.date); };
 
                 const openedLabel = (s) => {
-                    if (!s.openedAt) return 'Sin abrir aquí';
+                    // Solo tiene sentido cuando hay aperturas: si no, no se enseña nada.
                     const n = s.openCount || 1;
-                    return 'Abierto ' + n + (n > 1 ? ' veces' : ' vez') + ' · ' + new Date(s.openedAt).toLocaleString();
+                    return 'Abierto aquí · ' + n + (n > 1 ? ' veces' : ' vez') + ' · ' +
+                        new Date(s.openedAt).toLocaleString();
                 };
 
                 // Recibir contenido compartido desde el sistema (Web Share Target):

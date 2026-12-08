@@ -186,7 +186,9 @@ async function generar(w, { texto, expValue, nombre }) {
   [...C.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
   await sleep(100);
   const histTxt = C.document.body.textContent.replace(/\s+/g, ' ');
-  check('badge "Abierto 1 vez" en historial', /Abierto 1 vez/.test(histTxt));
+  check('badge de apertura con fecha', /Abierto aquí · 1 vez/.test(histTxt), (histTxt.match(/Abierto[^·]*·[^A-Z]{0,20}/) || [''])[0]);
+  check('no se marca "sin abrir" cuando no hay aperturas',
+    !/Sin abrir/.test(histTxt || ''), histTxt.slice(0, 100));
   check('aviso de que solo ve este navegador',
     histTxt.includes('Las aperturas solo se marcan en este navegador'), histTxt.slice(0, 120));
 
