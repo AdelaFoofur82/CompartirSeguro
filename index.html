@@ -55,8 +55,8 @@
                         </div>
                         <div class="mb-3">
                             <label class="etiqueta">Contraseña para desbloquear</label>
-                            <div class="campo-con-accion">
-                                <input :type="showCreatePwd ? 'text' : 'password'" v-model="password" class="campo" placeholder="Mínimo 4 caracteres">
+                            <div class="flex gap-2">
+                                <input :type="showCreatePwd ? 'text' : 'password'" v-model="password" class="campo flex-grow-1" placeholder="Mínimo 4 caracteres">
                                 <button class="inline-flex items-center justify-center gap-2 font-medium boton-suave" type="button" @click="showCreatePwd = !showCreatePwd"
                                         :title="showCreatePwd ? 'Ocultar contraseña' : 'Mostrar contraseña'">
                                     {{ showCreatePwd ? '🙈' : '👁️' }}
@@ -160,8 +160,8 @@
 
                         <div v-if="generatedUrl" class="mt-4">
                             <label class="etiqueta font-semibold">Copia este enlace:</label>
-                            <div class="campo-con-accion">
-                                <input type="text" :value="generatedUrl" class="campo font-mono text-xs" readonly>
+                            <div class="flex flex-wrap gap-2">
+                                <input type="text" :value="generatedUrl" class="campo font-mono text-xs flex-grow-1" readonly>
                                 <button class="inline-flex items-center justify-center gap-2 font-medium boton-suave" @click="copyUrl(generatedUrl)">Copiar</button>
                                 <button v-if="canShare" class="inline-flex items-center justify-center gap-2 font-medium boton-principal" @click="shareUrl(generatedUrl, shareName)"
                                         title="Compartir con otra app">📤 Compartir</button>
@@ -280,8 +280,8 @@
                             </div>
                             <div class="mb-3">
                                 <label class="etiqueta">Introduce la contraseña</label>
-                                <div class="campo-con-accion">
-                                    <input :type="showViewPwd ? 'text' : 'password'" v-model="password" class="campo" @keyup.enter="decryptContent">
+                                <div class="flex gap-2">
+                                    <input :type="showViewPwd ? 'text' : 'password'" v-model="password" class="campo flex-grow-1" @keyup.enter="decryptContent">
                                     <button class="inline-flex items-center justify-center gap-2 font-medium boton-suave" type="button" @click="showViewPwd = !showViewPwd"
                                             :title="showViewPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'">
                                         {{ showViewPwd ? '🙈' : '👁️' }}
@@ -305,8 +305,8 @@
                                 </div>
                                 <div v-for="(f, i) in decrypted.fields" :key="i" class="campo-fila border border-borde rounded-lg p-2 mb-2 bg-superficie">
                                     <div class="flex justify-between items-center mb-1">
-                                        <span v-if="f.label || decrypted.fields.length > 1" class="font-semibold text-sm campo-label" :data-campo="i">{{ f.label || 'Campo ' + (i + 1) }}</span>
-                                        <div class="ml-auto flex gap-1">
+                                        <span class="font-semibold text-sm campo-label" :data-campo="i">{{ f.label || 'Campo ' + (i + 1) }}</span>
+                                        <div class="flex gap-2">
                                             <a v-if="isLinkField(f)" :href="f.value" target="_blank" rel="noopener noreferrer"
                                                class="inline-flex items-center justify-center gap-2 font-medium boton-suave px-3 py-1 text-xs" title="Abrir este enlace">🔗 Abrir</a>
                                             <button class="inline-flex items-center justify-center gap-2 font-medium px-3 py-1 text-xs" :class="copyState(f) ? 'border-exito/40 bg-exito/10 text-exito' : 'border border-borde'"
