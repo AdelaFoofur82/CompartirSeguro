@@ -883,9 +883,18 @@ async function generar(w, { texto, expValue, nombre }) {
     compartir_rs_cuentas_v1: JSON.stringify([{ usuario: 'adela@ejemplo.test', href: 'https://ejemplo.test/storage/adela/', auth: 'https://ejemplo.test/oauth/adela', token: 'T1' }]),
     compartir_rs_activa_v1: 'https://ejemplo.test/storage/adela/'
   });
-  await sleep(900);
+  B2.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith('/compartirseguro/enlaces/')) {
+      return new B2.Response(JSON.stringify({ items: { 'a.json': {} } }), { status: 200 });
+    }
+    return new B2.Response(JSON.stringify({ id: 'a', nombre: 'Del almacén', tipo: 'text', bytes: 3,
+      url: 'https://adelafoofur82.github.io/CompartirSeguro/?s=x', creado: new Date().toISOString() }), { status: 200 });
+  };
   [...B2.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
   await sleep(200);
+  [...B2.document.querySelectorAll('button')].find(b => b.textContent.includes('Sincronizar')).click();
+  await sleep(700);
   const txtB2 = B2.document.body.textContent.replace(/\s+/g, ' ');
   check('con almacén: ya no dice que haga falta un servidor', !txtB2.includes('haría falta un servidor'),
     txtB2.slice(0, 140));
@@ -933,6 +942,58 @@ async function generar(w, { texto, expValue, nombre }) {
     !!borrado && JSON.parse(borrado.body).creatorId === 'CREATOR123', borrado && borrado.body);
   check('corto: el secreto desaparece del historial',
     (JSON.parse(C1.localStorage.getItem('secure_share_history_v1')) || []).length === 0);
+
+  // ---------- W5. Con almacén, manda el almacén (no se mezcla lo local) ----------
+  const cuentaOk = [{ usuario: 'adela@ejemplo.test', href: 'https://ejemplo.test/storage/adela/', auth: 'https://ejemplo.test/oauth/adela', token: 'T1' }];
+  const localSobra = [{
+    id: 'solo-local', name: 'Borrado en el almacén', type: 'text', fieldCount: 0, size: 5,
+    urlLength: 30, hash: 'h', url: 'https://adelafoofur82.github.io/CompartirSeguro/?s=h',
+    openCount: 0, openedAt: null, date: Date.now()
+  }];
+  const docAlmacen = {
+    id: 'en-almacen', nombre: 'Sí está en el almacén', tipo: 'text', campos: 0, bytes: 12,
+    urlLength: 40, url: 'https://adelafoofur82.github.io/CompartirSeguro/?s=abc',
+    corto: { url: 'https://l.eines.net/abc', shortUrl: 'abc', creatorId: 'C1', domain: 'l.eines.net' },
+    creado: new Date().toISOString()
+  };
+  const { w: D1 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', localSobra, null, false, {
+    compartir_rs_cuentas_v1: JSON.stringify(cuentaOk),
+    compartir_rs_activa_v1: cuentaOk[0].href
+  });
+  // el almacén devuelve ese único documento
+  D1.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.endsWith('/compartirseguro/enlaces/')) {
+      return new D1.Response(JSON.stringify({ items: { 'en-almacen.json': {} } }), { status: 200, headers: { 'Content-Type': 'application/ld+json' } });
+    }
+    if (u.endsWith('/en-almacen.json')) {
+      return new D1.Response(JSON.stringify(docAlmacen), { status: 200 });
+    }
+    return new D1.Response('{}', { status: 404 });
+  };
+  [...D1.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
+  await sleep(200);
+  [...D1.document.querySelectorAll('button')].find(b => b.textContent.includes('Sincronizar')).click();
+  await sleep(800);
+  const trasSincro = JSON.parse(D1.localStorage.getItem('secure_share_history_v1') || '[]');
+  check('con almacén: desaparece lo que ya no está en el almacén',
+    trasSincro.length === 1 && trasSincro[0].id === 'en-almacen',
+    JSON.stringify(trasSincro.map(x => x.id)));
+  check('con almacén: se trae el enlace corto guardado',
+    trasSincro[0] && trasSincro[0].short && trasSincro[0].short.shortUrl === 'abc',
+    JSON.stringify(trasSincro[0] && trasSincro[0].short));
+  const txtD1 = D1.document.body.textContent.replace(/\s+/g, ' ');
+  check('con almacén: el historial muestra solo lo del almacén',
+    txtD1.includes('Sí está en el almacén') && !txtD1.includes('Borrado en el almacén'),
+    txtD1.slice(0, 140));
+
+  // sin almacén no se toca el historial local
+  const { w: D2 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', localSobra);
+  await sleep(400);
+  [...D2.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
+  await sleep(150);
+  check('sin almacén: el historial local sigue intacto',
+    D2.document.body.textContent.includes('Borrado en el almacén'));
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');

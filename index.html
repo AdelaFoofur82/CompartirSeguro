@@ -857,6 +857,7 @@
                             id: entrada.id, nombre: entrada.name || '', tipo: entrada.type,
                             campos: entrada.fieldCount || 0, bytes: entrada.size,
                             urlLength: entrada.urlLength, url: entrada.url,
+                            corto: entrada.short || null,
                             creado: new Date(entrada.date).toISOString()
                         });
                         rsMsg.value = 'Guardado en el almacén';
@@ -873,11 +874,15 @@
                     try {
                         const nombres = await rsList(rs.value);
                         const locales = readShares();
-                        const porId = new Map(locales.map((x) => [x.id, x]));
+                        const soloLocal = new Map(locales.map((x) => [x.id, x]));
+                        // Con almacén conectado manda el almacén: lo que se haya borrado allí
+                        // desaparece de aquí. Lo local solo aporta datos que el almacén no guarda
+                        // (aperturas, que son de este navegador).
+                        const porId = new Map();
                         for (const nombre of nombres) {
                             const doc = await rsGet(rs.value, nombre);
                             if (!doc || !doc.id || !doc.url) continue;
-                            const previo = porId.get(doc.id);
+                            const previo = soloLocal.get(doc.id);
                             porId.set(doc.id, {
                                 id: doc.id,
                                 name: doc.nombre || (previo && previo.name) || '',
@@ -888,6 +893,7 @@
                                 hash: String(doc.url).split('s=')[1] || '',
                                 url: doc.url,
                                 date: Date.parse(doc.creado) || Date.now(),
+                                short: doc.corto || null,
                                 openCount: previo ? previo.openCount : 0,
                                 openedAt: previo ? previo.openedAt : null
                             });

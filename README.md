@@ -198,6 +198,10 @@ recuperar desde otro dispositivo.
 - **Varias cuentas**: se pueden conectar varias, elegir cuál está activa (la que guarda y sincroniza)
   y quitar las que sobren. Los tokens se quedan en el `localStorage` de este navegador.
 - **Un documento por enlace** en `compartirseguro/enlaces/<id>.json`, no un JSON gigante con todo.
+- **Con un almacén conectado manda el almacén**: al sincronizar, el historial se reconstruye con lo que
+  hay allí y desaparece lo que se haya borrado desde otro sitio. El `localStorage` solo se usa como
+  historial propio cuando **no** hay ninguna cuenta conectada (o si la petición falla, para no dejarte
+  sin nada a la vista). Las aperturas («abierto aquí») son siempre locales.
 - El scope que se pide es `compartirseguro:rw`; el servidor debe permitir el origen de esta página
   en CORS (`Access-Control-Allow-Origin`) y aceptar `Authorization` en el preflight.
 
