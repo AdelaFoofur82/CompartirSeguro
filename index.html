@@ -677,6 +677,7 @@
                             };
                             writeShares(lista);
                             loadShares();
+                            rsEnviar(entrada);   // que el corto viaje también al almacén
                         }
                     } catch (e) {
                         errorCorto.value = e.message;
@@ -881,10 +882,12 @@
                         // desaparece de aquí. Lo local solo aporta datos que el almacén no guarda
                         // (aperturas, que son de este navegador).
                         const porId = new Map();
+                        const sinCortoEnAlmacen = new Set();
                         for (const nombre of nombres) {
                             const doc = await rsGet(rs.value, nombre);
                             if (!doc || !doc.id || !doc.url) continue;
                             const previo = soloLocal.get(doc.id);
+                            if (!doc.corto && previo && previo.short) sinCortoEnAlmacen.add(doc.id);
                             porId.set(doc.id, {
                                 id: doc.id,
                                 name: doc.nombre || (previo && previo.name) || '',
@@ -895,13 +898,20 @@
                                 hash: String(doc.url).split('s=')[1] || '',
                                 url: doc.url,
                                 date: Date.parse(doc.creado) || Date.now(),
-                                short: doc.corto || null,
+                                // el corto puede faltar en el almacén (se creó después): se conserva
+                                // el local y se sube para que no se pierda en la próxima
+                                short: doc.corto || (previo && previo.short) || null,
                                 openCount: previo ? previo.openCount : 0,
                                 openedAt: previo ? previo.openedAt : null
                             });
                         }
                         writeShares([...porId.values()]);
                         loadShares();
+                        // enlaces cortos que solo estaban en local: se suben para no perderlos
+                        for (const id of sinCortoEnAlmacen) {
+                            const entrada = porId.get(id);
+                            if (entrada && entrada.short) rsEnviar(entrada);
+                        }
                         rsMsg.value = nombres.length + ' en el almacén';
                     } catch (e) {
                         rsError.value = e.message;

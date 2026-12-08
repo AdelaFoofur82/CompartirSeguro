@@ -43,7 +43,7 @@ async function makeLink(payloadText, password, metaExtra = {}) {
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok }); console.log((ok ? 'OK  ' : 'FAIL') + ' ' + name + (info ? ' :: ' + info : '')); };
 
-function makePage(url, seedShares, ua, withShare, seedStore) {
+function makePage(url, seedShares, ua, withShare, seedStore, fetchImpl) {
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => console.log('JSDOM ERROR:', e.message));
   const opts = { url, runScripts: 'dangerously', virtualConsole: vc, pretendToBeVisual: true };
@@ -120,6 +120,7 @@ function makePage(url, seedShares, ua, withShare, seedStore) {
   w.confirm = () => true;
   if (seedShares) w.localStorage.setItem('secure_share_history_v1', JSON.stringify(seedShares));
   if (seedStore) for (const [k, v] of Object.entries(seedStore)) w.localStorage.setItem(k, v);
+  if (typeof fetchImpl === 'function') w.fetch = (u, o) => fetchImpl(w, u, o);
   w.eval(vueSrc);
   w.eval(appSrc);
   return { w, clip, shared, llamadas, almacen };
@@ -1008,6 +1009,46 @@ async function generar(w, { texto, expValue, nombre }) {
   check('copiar el corto pega la url corta', clipE1.text === 'https://l.eines.net/93kdyj', JSON.stringify(clipE1.text));
   check('feedback al copiar el corto',
     [...E1.document.querySelectorAll('button')].some(b => b.textContent.includes('copiado')));
+
+  // ---------- W7. El corto no se pierde al sincronizar ----------
+  const cuentaC = [{ usuario: 'adela@ejemplo.test', href: 'https://ejemplo.test/storage/adela/', auth: 'https://ejemplo.test/oauth/adela', token: 'T1' }];
+  const localConCorto = [{
+    id: 'caca', name: 'caca', type: 'text', fieldCount: 0, size: 4, urlLength: 124, hash: 'h',
+    url: 'https://adelafoofur82.github.io/CompartirSeguro/?s=h',
+    short: { url: 'https://l.eines.net/93kdyj', shortUrl: '93kdyj', creatorId: 'C9', domain: 'l.eines.net' },
+    openCount: 0, openedAt: null, date: Date.now()
+  }];
+  const docSinCorto = {
+    id: 'caca', nombre: 'caca', tipo: 'text', campos: 0, bytes: 4, urlLength: 124,
+    url: 'https://adelafoofur82.github.io/CompartirSeguro/?s=h', creado: new Date().toISOString()
+  };
+  const llaF = [];
+  const { w: F1 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', localConCorto, null, false, {
+    compartir_rs_cuentas_v1: JSON.stringify(cuentaC),
+    compartir_rs_activa_v1: cuentaC[0].href
+  }, async (w, url, opts = {}) => {
+    const u = String(url);
+    const metodo = (opts.method || 'GET').toUpperCase();
+    llaF.push({ url: u, method: metodo, body: opts.body });
+    if (u.endsWith('/compartirseguro/enlaces/')) {
+      return new w.Response(JSON.stringify({ items: { 'caca.json': {} } }), { status: 200 });
+    }
+    if (metodo === 'PUT') return new w.Response('', { status: 201 });
+    if (u.endsWith('/caca.json')) return new w.Response(JSON.stringify(docSinCorto), { status: 200 });
+    return new w.Response('{}', { status: 404 });
+  });
+  [...F1.document.querySelectorAll('button')].find(b => b.textContent.includes('Mis compartidos')).click();
+  await sleep(200);
+  [...F1.document.querySelectorAll('button')].find(b => b.textContent.includes('Sincronizar')).click();
+  await sleep(900);
+  const tras = (JSON.parse(F1.localStorage.getItem('secure_share_history_v1')) || [])[0] || {};
+  check('el corto sobrevive a la sincronización', !!tras.short && tras.short.shortUrl === '93kdyj',
+    JSON.stringify(tras.short));
+  check('y se sube al almacén para no volver a perderlo',
+    llaF.some(x => x.method === 'PUT' && String(x.body).includes('93kdyj')),
+    llaF.filter(x => x.method === 'PUT').map(x => String(x.body).slice(0, 40)).join(' | '));
+  const txtF1 = F1.document.body.textContent.replace(/\s+/g, ' ');
+  check('la píldora del corto se ve tras sincronizar', txtF1.includes('93kdyj'), txtF1.slice(0, 140));
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');
