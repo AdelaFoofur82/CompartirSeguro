@@ -1072,6 +1072,21 @@ async function generar(w, { texto, expValue, nombre }) {
   check('el CSS define la paleta oscura', /\.campo\{[^}]*--color-superficie|:root\[data-theme=dark\]/.test(cssCompilado) ||
     /data-theme=dark/.test(cssCompilado));
 
+  // ---------- W9. Cabecera: acciones agrupadas a la derecha ----------
+  const { w: H1 } = makePage('https://adelafoofur82.github.io/CompartirSeguro/', []);
+  await sleep(400);
+  H1.dispatchEvent(new H1.Event('beforeinstallprompt'));
+  await sleep(150);
+  const cabeceraH = H1.document.querySelector('img[src="icon.svg"]').closest('div').parentElement;
+  const hijos = [...cabeceraH.children];
+  check('la cabecera tiene dos bloques (marca y acciones)', hijos.length === 2, 'hijos=' + hijos.length);
+  const acciones = hijos[hijos.length - 1];
+  const botones = [...acciones.querySelectorAll('button')].map(b => b.textContent.trim());
+  check('tema e Instálame van juntos a la derecha',
+    botones.length === 2 && botones[0].includes('Instálame') && /[🌙☀️]/.test(botones[1]),
+    JSON.stringify(botones));
+  check('el botón de tema es el último', /[🌙☀️]/.test(botones[botones.length - 1]), botones[botones.length - 1]);
+
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');
   process.exit(failed.length ? 1 : 0);

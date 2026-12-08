@@ -38,14 +38,16 @@
                         <img src="icon.svg" alt="Mono con los ojos cerrados, logo de Compartir Seguro" width="40" height="40">
                         <span class="font-titulo text-lg font-semibold">Compartir Seguro</span>
                     </div>
-                    <button class="inline-flex items-center justify-center gap-2 font-medium boton-suave px-3 py-1 text-xs"
-                            @click="alternarTema" :title="esOscuro ? 'Pasar a claro' : 'Pasar a oscuro'">
-                        {{ esOscuro ? '☀️' : '🌙' }}
-                    </button>
-                    <button v-if="canInstall" class="inline-flex items-center justify-center gap-2 font-medium boton-suave px-3 py-1 text-xs" @click="installApp"
-                            title="Instalar la app en este dispositivo">
-                        📲 Instálame
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <button v-if="canInstall" class="inline-flex items-center justify-center gap-2 font-medium boton-suave px-3 py-1 text-xs" @click="installApp"
+                                title="Instalar la app en este dispositivo">
+                            📲 Instálame
+                        </button>
+                        <button class="inline-flex items-center justify-center gap-2 font-medium boton-suave px-3 py-1 text-xs"
+                                @click="alternarTema" :title="esOscuro ? 'Pasar a claro' : 'Pasar a oscuro'">
+                            {{ esOscuro ? '☀️' : '🌙' }}
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Tabs -->
