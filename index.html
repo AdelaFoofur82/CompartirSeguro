@@ -51,6 +51,7 @@
                         <div class="mb-3">
                             <label class="etiqueta">Nombre para identificarlo (opcional)</label>
                             <input type="text" v-model="shareName" class="campo" placeholder="Ej: Clave WiFi casa">
+                            <p class="ayuda">Quien abra el enlace verá este nombre antes de poner la contraseña, así que viaja sin cifrar.</p>
                         </div>
                         <div class="mb-3">
                             <label class="etiqueta">Contraseña para desbloquear</label>
@@ -235,7 +236,7 @@
                         <h2 class="mb-0 text-lg font-semibold">Contenido Protegido</h2>
                     </div>
                     <div class="p-5">
-                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-acento/40 bg-acento/10 px-4 py-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-acento/40 bg-acento/10 px-4 py-3 mb-4">
                             <div>
                                 <strong>🔒 Úsame para compartir tus secretos.</strong>
                                 <div class="text-sm">Sin servidores: el secreto viaja cifrado dentro del enlace y nadie más lo ve.</div>
@@ -243,6 +244,10 @@
                             <a :href="homeUrl" class="inline-flex items-center justify-center gap-2 font-medium boton-principal px-3 py-1 text-xs">Crear mi enlace</a>
                         </div>
                         <div v-if="!decrypted">
+                            <div v-if="sharedName" class="rounded-lg border border-borde bg-superficie-2 px-4 py-3 mb-4">
+                                <div class="text-xs text-tenue">Te han compartido</div>
+                                <div class="font-semibold break-words">{{ sharedName }}</div>
+                            </div>
                             <div class="mb-3">
                                 <label class="etiqueta">Introduce la contraseña</label>
                                 <div class="flex">
@@ -283,12 +288,6 @@
                                     <a v-if="isLinkField(f)" :href="f.value" target="_blank" rel="noopener noreferrer"
                                        class="block text-sm break-words mb-0">{{ f.value }}</a>
                                     <pre v-else class="mb-0 text-sm" style="white-space: pre-wrap; word-break: break-word;">{{ f.value }}</pre>
-                                </div>
-                                <div v-if="decrypted.fields.length === 1" class="flex justify-end">
-                                    <button class="inline-flex items-center justify-center gap-2 font-medium px-3 py-1 text-xs" :class="copiedText ? 'border-exito/40 bg-exito/10 text-exito' : 'border border-borde'"
-                                            @click="copyField(decrypted.fields[0])">
-                                        {{ copyState(decrypted.fields[0]) ? '✅ ¡Copiado!' : '📋 Copiar' }}
-                                    </button>
                                 </div>
                             </div>
                             <div v-if="decrypted.type === 'file'">
@@ -450,8 +449,15 @@
         // --- PAYLOAD EN LA URL ---
         // El secreto cifrado viaja en la query: ?s=<base64url>
         const PARAM = 's';
+        const PARAM_NAME = 'n';
         function readPayload() {
             return new URLSearchParams(window.location.search).get(PARAM) || '';
+        }
+
+        // Nombre con el que quien comparte identifica el enlace. Viaja en claro:
+        // es el precio de poder verlo antes de escribir la contraseña.
+        function readSharedName() {
+            return (new URLSearchParams(window.location.search).get(PARAM_NAME) || '').slice(0, 120);
         }
 
         // --- localStorage ---
@@ -475,6 +481,7 @@
                 const fields = ref(DEFAULT_FIELDS.map(f => newField(f.label, f.value)));
                 const selectedFile = ref(null);
                 const generatedUrl = ref('');
+                const sharedName = ref('');
                 const shareName = ref('');
                 const loading = ref(false);
                 const decrypted = ref(null);
@@ -615,6 +622,7 @@
                 onMounted(() => {
                     if (readPayload()) {
                         mode.value = 'view';
+                        sharedName.value = readSharedName();
                     }
                     aplicarShareTarget();
                     homeUrl.value = window.location.origin + window.location.pathname;
@@ -707,7 +715,9 @@
                         }
 
                         const baseUrl = window.location.origin + window.location.pathname;
-                        generatedUrl.value = `${baseUrl}?${PARAM}=${b64}`;
+                        const nombre = (shareName.value || '').trim();
+                        generatedUrl.value = `${baseUrl}?${PARAM}=${b64}` +
+                            (nombre ? `&${PARAM_NAME}=${encodeURIComponent(nombre)}` : '');
 
                         // Guardar en historial
                         const entry = {
@@ -855,7 +865,7 @@
 
                 return {
                     mode, tab, password, contentType, fields, plainText, selectedFile,
-                    generatedUrl, shareName, loading, decrypted, error, openedHere, shares,
+                    generatedUrl, shareName, sharedName, loading, decrypted, error, openedHere, shares,
                     showCreatePwd, showViewPwd, copiedText, REPO_URL, canCompress,
                     canInstall, installApp, homeUrl, MAX_FIELDS, addField, removeField, detectUrl, isLinkField,
                     copiedField, copyField, copyAllFields, copyState,

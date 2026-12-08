@@ -103,7 +103,8 @@ async function generar(w, { texto, expValue, nombre }) {
   const texto = 'Clave del WiFi: correcto-caballo-bateria-grapa. '.repeat(80); // ~3.900 chars comprimibles
   const { url: urlA } = await generar(A, { texto, nombre: 'Gzip sin caducidad' });
   check('enlace grande comprimido generado', urlA.length > 50, urlA.length + ' chars');
-  check('el enlace usa ?s= (no hash)', /\?s=[A-Za-z0-9_-]+$/.test(urlA), urlA.slice(0, 70));
+  check('el enlace usa ?s= (no hash)', new URL(urlA).searchParams.get('s') !== null && !urlA.includes('#'),
+    urlA.slice(0, 70));
   check('enlace por debajo del limite del servidor (8192)', urlA.length <= 8192, urlA.length);
   const entrada = JSON.parse(A.localStorage.getItem('secure_share_history_v1'))[0] || {};
   check('historial marca comprimido', entrada.compressed === true, 'raw=' + entrada.size + ' B, empaquetado=' + entrada.packedSize + ' B');
@@ -562,6 +563,32 @@ async function generar(w, { texto, expValue, nombre }) {
   check('body fija la familia explicitamente (no depende del preflight)',
     /body\{[^}]*font-family:var\(--font-sans\)/.test(cssCompilado), (cssCompilado.match(/body\{[^}]*\}/) || [''])[0]);
   check('html hereda --default-font-family de --font-sans', /--default-font-family:var\(--font-sans\)/.test(cssCompilado));
+
+  // ---------- Y. Nombre compartido visible antes de la contraseña ----------
+  const { w: Y } = makePage('https://adelafoofur82.github.io/CompartirSeguro/');
+  await sleep(500);
+  setVal(Y, Y.document.querySelector('input[placeholder="Mínimo 4 caracteres"]'), 'clave-segura-123');
+  setVal(Y, Y.document.querySelector('input[placeholder="Ej: Clave WiFi casa"]'), 'Open Code api, rafa cacao');
+  setVal(Y, Y.document.querySelector('textarea'), 'secreto con nombre');
+  await sleep(700);
+  [...Y.document.querySelectorAll('button')].find(b => b.textContent.includes('Generar Enlace')).click();
+  let urlY = '';
+  for (let i = 0; i < 120; i++) {
+    await sleep(100);
+    const inp = [...Y.document.querySelectorAll('input[readonly]')].find(x => x.value.startsWith('http'));
+    if (inp) { urlY = inp.value; break; }
+  }
+  const paramsY = new URL(urlY).searchParams;
+  check('el enlace lleva el nombre en el parametro n', paramsY.get('n') === 'Open Code api, rafa cacao',
+    paramsY.get('n'));
+  check('el enlace sigue llevando el payload', !!paramsY.get('s'));
+
+  const { w: Z } = makePage(urlY, []);
+  await sleep(500);
+  const txtZ = Z.document.body.textContent.replace(/\s+/g, ' ');
+  check('el nombre se ve antes de escribir la contraseña',
+    txtZ.includes('Te han compartido') && txtZ.includes('Open Code api, rafa cacao'), txtZ.slice(0, 140));
+  check('el nombre aparece aunque el secreto siga bloqueado', txtZ.includes('Introduce la contraseña'));
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');
