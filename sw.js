@@ -1,4 +1,4 @@
-const CACHE_NAME = 'share-secure-v37';
+const CACHE_NAME = 'share-secure-v38';
 const ASSETS = [
     './',
     './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
     './fuentes/rajdhani-latin-500-normal.woff2',
     './fuentes/rajdhani-latin-600-normal.woff2',
     './fuentes/rajdhani-latin-700-normal.woff2',
+    './vue.global.prod.js',
     './icon.svg',
     './icons/icon-192.png',
     './icons/icon-512.png',

@@ -12,9 +12,7 @@ const html0 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const vueSrc = fs.readFileSync(path.join(ROOT, 'node_modules/vue/dist/vue.global.js'), 'utf8');
 const appSrc = html0.match(/<script id="app">([\s\S]*?)<\/script>/)[1];
 const temaSrc = html0.match(/<script id="tema">([\s\S]*?)<\/script>/)[1];
-const html = html0
-  .replace('<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>', '')
-  .replace(/<script[^>]*>[\s\S]*?<\/script>/g, '');
+const html = html0.replace(/<script[^>]*>[\s\S]*?<\/script>/g, '');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -1086,6 +1084,15 @@ async function generar(w, { texto, expValue, nombre }) {
     botones.length === 2 && botones[0].includes('Instálame') && /[🌙☀️]/.test(botones[1]),
     JSON.stringify(botones));
   check('el botón de tema es el último', /[🌙☀️]/.test(botones[botones.length - 1]), botones[botones.length - 1]);
+
+  // ---------- W10. Sin dependencias externas: la app funciona sin red ----------
+  check('la página no carga Vue desde un CDN', !/cdn\.|jsdelivr|unpkg/i.test(htmlFuente),
+    (htmlFuente.match(/https:\/\/[^"'\s]+/g) || []).filter(u => /cdn|jsdelivr|unpkg/i.test(u)).join(' '));
+  check('Vue se sirve en local', htmlFuente.includes('src="vue.global.prod.js"'));
+  check('el fichero de Vue existe', fs.existsSync(path.join(ROOT, 'vue.global.prod.js')));
+  const swFuente = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  check('el service worker cachea Vue', swFuente.includes("./vue.global.prod.js"));
+  check('no hay ninguna hoja de estilos externa', !/<link[^>]+href="https?:/i.test(htmlFuente));
 
   const failed = results.filter(r => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' comprobaciones OK');
